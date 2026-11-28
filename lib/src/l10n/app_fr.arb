@@ -39,5 +39,17 @@
   "adPosition": "Publicité {index} sur {count}",
   "adSkip": "Ignorer la publicité",
   "adSkipIn": "Ignorer dans {seconds}",
-  "remainingTime": "Reste {time}"
+  "remainingTime": "Reste {time}",
+  "recap": "Résumé",
+  "recapOpen": "Résumé : l’histoire jusqu’ici",
+  "recapCatchUp": "L’histoire jusqu’ici",
+  "recapPreviously": "Précédemment",
+  "recapBack": "Retour",
+  "recapNext": "Suivant",
+  "recapPause": "Pause",
+  "recapPlay": "Lecture",
+  "recapClose": "Fermer le résumé",
+  "recapContinueWatching": "Reprendre la lecture",
+  "recapSoundOn": "Activer le son",
+  "recapSoundOff": "Couper le son"
 }

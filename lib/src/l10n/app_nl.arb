@@ -39,5 +39,17 @@
   "adPosition": "Reclame {index} van {count}",
   "adSkip": "Reclame overslaan",
   "adSkipIn": "Overslaan over {seconds}",
-  "remainingTime": "Nog {time}"
+  "remainingTime": "Nog {time}",
+  "recap": "Samenvatting",
+  "recapOpen": "Samenvatting: het verhaal tot nu toe",
+  "recapCatchUp": "Het verhaal tot nu toe",
+  "recapPreviously": "Eerder",
+  "recapBack": "Terug",
+  "recapNext": "Volgende",
+  "recapPause": "Pauzeren",
+  "recapPlay": "Afspelen",
+  "recapClose": "Samenvatting sluiten",
+  "recapContinueWatching": "Verder kijken",
+  "recapSoundOn": "Geluid aanzetten",
+  "recapSoundOff": "Geluid uitzetten"
 }

@@ -148,4 +148,40 @@ class EYZFlowStreamingLocalizationsFr extends EYZFlowStreamingLocalizations {
   String remainingTime(String time) {
     return 'Reste $time';
   }
+
+  @override
+  String get recap => 'Résumé';
+
+  @override
+  String get recapOpen => 'Résumé : l’histoire jusqu’ici';
+
+  @override
+  String get recapCatchUp => 'L’histoire jusqu’ici';
+
+  @override
+  String get recapPreviously => 'Précédemment';
+
+  @override
+  String get recapBack => 'Retour';
+
+  @override
+  String get recapNext => 'Suivant';
+
+  @override
+  String get recapPause => 'Pause';
+
+  @override
+  String get recapPlay => 'Lecture';
+
+  @override
+  String get recapClose => 'Fermer le résumé';
+
+  @override
+  String get recapContinueWatching => 'Reprendre la lecture';
+
+  @override
+  String get recapSoundOn => 'Activer le son';
+
+  @override
+  String get recapSoundOff => 'Couper le son';
 }
