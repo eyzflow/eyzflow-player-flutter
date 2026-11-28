@@ -298,6 +298,7 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
       position: facts.position == null
           ? null
           : facts.position!.inMilliseconds / 1000,
+      playing: facts.playing,
       finished: facts.atEnd,
       blocked:
           !_ready ||

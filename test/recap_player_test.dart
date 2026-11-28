@@ -1,4 +1,3 @@
-
 import 'package:eyzflow_player/eyzflow_player.dart';
 import 'package:eyzflow_player/src/bloc/videoplayer_feature_bloc.dart';
 import 'package:eyzflow_player/src/player/player_policy.dart';
@@ -6,6 +5,7 @@ import 'package:eyzflow_player/src/player/system_video_player.dart';
 import 'package:eyzflow_player/src/recap/recap_controller.dart';
 import 'package:eyzflow_player/src/recap/recap_moments.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -41,6 +41,27 @@ final EYZFlowRecap _recap = EYZFlowRecap(
     _slide(18, 900, 'Later'),
   ],
 );
+
+/// [_Controller] with tracks, for the TV overlay.
+final class _TvController extends _Controller implements VideoplaybackTracks {
+  @override
+  Future<List<PlayerAudioTrack>> audioTracks() async => const [];
+
+  @override
+  Future<List<PlayerTextTrack>> textTracks() async => const [];
+
+  @override
+  int? get selectedAudioTrackId => null;
+
+  @override
+  int? get selectedTextTrackId => null;
+
+  @override
+  Future<bool> selectAudioTrack(int trackId) async => false;
+
+  @override
+  Future<bool> selectTextTrack(int? trackId) async => false;
+}
 
 /// A player controller the test drives: it records what the player asks of
 /// it and reports what the test emits.
@@ -111,21 +132,25 @@ void main() {
     WidgetTester tester, {
     required RecapScopeData scope,
     List<PlaybackEvent>? events,
+    bool tv = false,
   }) async {
-    final _Controller controller = _Controller();
+    final _Controller controller = tv ? _TvController() : _Controller();
     await tester.pumpWidget(
       MaterialApp(
         home: RecapScope(
           key: UniqueKey(),
           data: scope,
-          child: BlocProvider(
-            create: (_) => VideoplayerFeatureBloc(target: _target),
-            child: SystemVideoPlayer(
-              key: UniqueKey(),
-              target: _target,
-              createController: (_) async => controller,
-              onPlaybackEvent: events?.add,
-              loadSignals: (_) async => const <StreamSignal>[],
+          child: Scaffold(
+            body: BlocProvider(
+              create: (_) => VideoplayerFeatureBloc(target: _target),
+              child: SystemVideoPlayer(
+                key: UniqueKey(),
+                target: _target,
+                createController: (_) async => controller,
+                onPlaybackEvent: events?.add,
+                useSharedOverlay: tv,
+                loadSignals: (_) async => const <StreamSignal>[],
+              ),
             ),
           ),
         ),
@@ -204,6 +229,64 @@ void main() {
       find.byKey(const ValueKey<String>('eyzflow-recap-offer')),
       findsNothing,
     );
+  });
+
+  testWidgets('a resume whose first reports say 0 still counts from where it '
+      'plays', (tester) async {
+    final _Controller controller = await mount(
+      tester,
+      scope: RecapScopeData(film: _recap, resumed: true),
+    );
+    controller.at(0, playing: false);
+    await tester.pump();
+    controller.at(400);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('eyzflow-recap-offer')),
+      findsOneWidget,
+    );
+    controller.at(425);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('eyzflow-recap-offer')),
+      findsNothing,
+    );
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('TV: the Recap button in the bottom row opens the recap with '
+      'the remote inside it; Back closes only the recap', (tester) async {
+    var closed = 0;
+    final _Controller controller = await mount(
+      tester,
+      tv: true,
+      scope: RecapScopeData(film: _recap, onClose: () => closed++),
+    );
+    controller.at(400);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    // Wake the overlay; the Recap button sits in its bottom row.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump(const Duration(milliseconds: 400));
+    final Finder button = find.byKey(const Key('player_controls_recap'));
+    expect(button, findsOneWidget);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Lake'), findsOneWidget);
+    final FocusNode? focused = FocusManager.instance.primaryFocus;
+    expect(focused?.debugLabel, 'recap.playPause');
+
+    // `escape` stands in for `goBack` (Tizen's Back), which has no
+    // simulatable physical key.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Lake'), findsNothing);
+    expect(closed, 1);
+    // The player is still there: Back did not leave it.
+    expect(find.byType(SystemVideoPlayer), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
   });
 
   testWidgets('prominent after a long break', (tester) async {

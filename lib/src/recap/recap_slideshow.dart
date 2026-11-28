@@ -16,7 +16,13 @@ import 'recap_rules.dart';
 /// With recap video the film's surface lies between them, on the front photo.
 final class RecapShow extends ChangeNotifier {
   RecapShow({required this.session, required bool sound})
-    : _sound = sound; // ignore: prefer_initializing_formals
+    // ignore: prefer_initializing_formals
+    : _sound = sound,
+      surfaceRect = ValueNotifier<Rect?>(session.video ? _offScreen : null);
+
+  /// Out of sight before the first moment: card-sized, so a viewport-based
+  /// quality cap does not drop to the lowest rendition.
+  static const Rect _offScreen = Rect.fromLTWH(-10000, 0, 1280, 720);
 
   final RecapSession session;
   List<RecapSlide> get slides => session.slides;
@@ -37,7 +43,7 @@ final class RecapShow extends ChangeNotifier {
 
   /// Where the film's surface goes (recap with video): the front photo while
   /// a moment is ready, else out of sight. Null outside recap video.
-  final ValueNotifier<Rect?> surfaceRect = ValueNotifier<Rect?>(null);
+  final ValueNotifier<Rect?> surfaceRect;
 
   bool _disposed = false;
 
@@ -272,7 +278,12 @@ class _RecapSlideshowState extends State<RecapSlideshow>
   void initState() {
     super.initState();
     _show.addListener(_onShow);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _onShow());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _onShow();
+      // On TV the remote must land inside the slideshow, or Back and OK
+      // would reach nothing.
+      if (mounted && widget.remote) _playNode.requestFocus();
+    });
   }
 
   @override
@@ -354,13 +365,17 @@ class _RecapSlideshowState extends State<RecapSlideshow>
     });
   }
 
-  /// The surface out of sight: a point at the photo's centre, so it never
-  /// shows beside the landing photo.
+  /// The surface out of sight, beside the screen at the photo's size (so a
+  /// viewport-based quality cap keeps its rendition), never beside the
+  /// landing photo.
   void _hideSurface() {
-    final Rect? card = _card;
-    _show.surfaceRect.value = card == null
-        ? Rect.zero
-        : Rect.fromCenter(center: card.center, width: 1, height: 1);
+    final Rect card = _card ?? RecapShow._offScreen;
+    _show.surfaceRect.value = Rect.fromLTWH(
+      -card.width - 10000,
+      card.top,
+      card.width,
+      card.height,
+    );
   }
 
   @override

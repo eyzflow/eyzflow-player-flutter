@@ -233,12 +233,15 @@ final class RecapController extends ChangeNotifier {
   /// [ads]: the stream plays ads (no recap video then).
   void update({
     required double? position,
+    bool playing = true,
     required bool finished,
     required bool blocked,
     required bool skipShowing,
     required bool ads,
   }) {
-    if (position != null) {
+    // Where playback started is the first position that plays: the ticks
+    // before the resume seek report 0.
+    if (position != null && playing) {
       _startPosition ??= position;
     }
     _position = position;
@@ -300,9 +303,14 @@ final class RecapController extends ChangeNotifier {
       _openedOnStart = true;
       return;
     }
-    if (scope.film == null) return;
+    if (scope.film == null || _opening) return;
     _openedOnStart = true;
-    unawaited(open(RecapKind.film));
+    // Retried on the next report while nothing opened (no slides yet).
+    unawaited(
+      open(RecapKind.film).then((_) {
+        if (_session == null) _openedOnStart = false;
+      }),
+    );
   }
 
   /// Opens [kind]'s recap: the film pauses and the slides up to here show.

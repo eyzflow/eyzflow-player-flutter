@@ -170,7 +170,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   /// The recap's moments of the film, on this player (recap with video).
   late final RecapMoments _recapMoments = RecapMoments(
     controller: () => _playback,
-    hold: (bool held) => _recapHeld = held,
+    hold: _holdForRecap,
     volume: () => _nativeController?.volume ?? 1,
     setVolume: (double volume) =>
         _nativeController?.setVolume(volume) ?? Future<void>.value(),
@@ -195,6 +195,27 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     _recap.scope = RecapScope.maybeOf(context);
   }
 
+  /// Holds playback reporting for the recap's moments, or lets it go. The
+  /// reporting sees the film paused at the viewer's position first, so not a
+  /// second of the moments counts as watched, whenever the player's own
+  /// pause report comes.
+  void _holdForRecap(bool held) {
+    if (held && !_recapHeld) {
+      final Duration at = Duration(
+        milliseconds: (_recap.viewerPosition * 1000).round(),
+      );
+      _events?.tick(
+        VideoplaybackValue(
+          position: at,
+          duration: _playback?.value.duration,
+          isPaused: true,
+        ),
+      );
+      _checkpoint(at);
+    }
+    _recapHeld = held;
+  }
+
   bool _reducedMotion() {
     final features =
         WidgetsBinding.instance.platformDispatcher.accessibilityFeatures;
@@ -213,6 +234,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
       position: facts.position == null
           ? null
           : facts.position!.inMilliseconds / 1000,
+      playing: facts.playing,
       finished: facts.atEnd,
       blocked:
           (_ads?.inBreak ?? false) ||

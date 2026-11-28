@@ -84,9 +84,15 @@ final class RecapMoments implements RecapMomentPlayer {
   /// default).
   set initialSound(bool on) => _sound = on;
 
+  Future<void>? _beginning;
+
   @override
-  Future<void> begin(double viewerPosition) async {
-    if (_viewer != null) return;
+  Future<void> begin(double viewerPosition) {
+    if (_viewer != null) return _beginning ?? Future<void>.value();
+    return _beginning = _begin(viewerPosition);
+  }
+
+  Future<void> _begin(double viewerPosition) async {
     _viewer = viewerPosition;
     _paused = false;
     _savedVolume = volume?.call() ?? 1;
@@ -130,6 +136,9 @@ final class RecapMoments implements RecapMomentPlayer {
     _listener = listener;
     c.addListener(listener);
     unawaited(() async {
+      // Not before reporting is held.
+      await _beginning;
+      if (!identical(_listener, listener)) return;
       await c.seekTo(_seconds(moment.from));
       if (!identical(_listener, listener) || _paused) return;
       await c.play();
@@ -201,7 +210,9 @@ final class RecapMoments implements RecapMomentPlayer {
     final VideoplaybackController? c = controller();
     if (c != null) _detach(c);
     _silence();
+    await _beginning;
     _viewer = null;
+    _beginning = null;
     await capQuality?.call(false);
     await setVolume?.call(_savedVolume);
     if (!restore || c == null) {
