@@ -22,6 +22,8 @@ export 'src/videoplayer_feature.dart';
 // Recaps.
 export 'src/recap/recap.dart';
 export 'src/recap/recap_rules.dart';
+export 'src/recap/recap_controller.dart'
+    show RecapOpened, RecapOfferBeforePlay, findEYZFlowRecapOffer;
 
 // Chromecast.
 export 'src/cast/cast_backend.dart';

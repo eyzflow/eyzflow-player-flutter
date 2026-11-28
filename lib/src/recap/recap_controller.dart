@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:http/http.dart' as http;
 
 import '../l10n/generated/eyzflow_streaming_localizations.dart';
 import 'recap.dart';
@@ -440,4 +441,72 @@ final class RecapController extends ChangeNotifier {
     _session = null;
     super.dispose();
   }
+}
+
+/// What [findEYZFlowRecapOffer] found: a Recap button for the app's film
+/// page.
+@immutable
+final class RecapOfferBeforePlay {
+  const RecapOfferBeforePlay({
+    required this.prominent,
+    required this.slides,
+    this.language,
+    this.title,
+  });
+
+  /// Show it prominently ("Catch up on the story"): last watched 3 or more
+  /// days ago.
+  final bool prominent;
+
+  /// How many slides the recap will show (at most 12).
+  final int slides;
+  final String? language;
+  final String? title;
+}
+
+/// A Recap button outside the player, e.g. next to "Continue watching" on the
+/// app's film page: whether the film's recap is worth offering before
+/// playback, by the same rules as the player's own button. Fetches nothing
+/// under 5 minutes; any failure means no recap and stays silent.
+///
+/// Open it with `EYZFlowPlayer(openRecapOnStart: true)`, which shows the same
+/// slides at the same position.
+Future<RecapOfferBeforePlay?> findEYZFlowRecapOffer({
+  required String streamId,
+  required double position,
+  bool completed = false,
+  DateTime? lastWatchedAt,
+  Iterable<String?> languages = const <String?>[],
+  Uri? recapUrl,
+  http.Client? client,
+}) async {
+  if (recapBeforePlay(
+        position: position,
+        completed: completed,
+        slidesSoFar: recapMinSlides,
+        longBreak: false,
+      ) ==
+      null) {
+    return null;
+  }
+  final EYZFlowRecap? recap = await loadEYZFlowRecap(
+    streamId: streamId,
+    url: recapUrl,
+    languages: recapLanguages(languages),
+    client: client,
+  );
+  if (recap == null) return null;
+  final ({bool prominent})? offer = recapBeforePlay(
+    position: position,
+    completed: completed,
+    slidesSoFar: recapSlidesUpTo(recap.slides, position).length,
+    longBreak: isLongRecapBreak(lastWatchedAt, DateTime.now()),
+  );
+  if (offer == null) return null;
+  return RecapOfferBeforePlay(
+    prominent: offer.prominent,
+    slides: condenseRecapSlides(recap.slides, position).length,
+    language: recap.language,
+    title: recap.title,
+  );
 }
