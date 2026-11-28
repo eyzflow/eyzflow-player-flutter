@@ -24,6 +24,11 @@ To prefill the form, pass `--dart-define=EYZFLOW_STREAM_ID=<stream id>` and
 `EYZFLOW_TRAILER=true` plays the stream as a trailer, `EYZFLOW_TV=true`
 starts in the TV layout and `EYZFLOW_AUTOPLAY=true` plays at launch (typing
 on a TV remote is slow).
+`EYZFLOW_RECAP_URL=<recap VTT>` shows that recap instead of the stream's own
+and `EYZFLOW_RECAP_VIDEO=true` turns recap with video on. The form also takes
+a season recap URL, how many days ago the viewer last watched, the recap's
+default sound and "open the recap on start"; the log shows `onRecapOpen` and
+`onRecapClose`.
 
 For an iPhone or iPad, put your Apple team in `ios/Flutter/Team.xcconfig`
 (git-ignored): `DEVELOPMENT_TEAM = <team id>`.

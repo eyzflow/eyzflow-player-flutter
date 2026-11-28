@@ -1,3 +1,29 @@
+## Unreleased
+
+- Recap (EYF-537, from web player 0.13.0): a stream's recap from
+  `recaps/index.json` on the stream CDN (or `recapUrl`, or `seasonRecap` for
+  the episodes before) shows as a photo-stack slideshow over the paused film:
+  photos land, drift and move back in the stack, a glow of the picture tints
+  the background, title and text bottom left, progress segments on top, no
+  slide numbers. At most 12 slides, only up to the viewer's position. A Recap
+  icon sits among the control bar's buttons (Media3's bottom bar, under Cast
+  on iOS, the TV bottom row) wherever a recap helps, and a button shaped like
+  Skip intro shows over the video for 20 s after a resume (prominently after
+  `lastWatchedAt` 3+ days ago) or at an episode's start with a season recap.
+  Texts in en, de, fr and nl.
+- Recap with video (`recapVideo`, `features.recapVideo`, off by default;
+  Android, iOS, Android TV): each slide plays its moment of the film on its
+  photo from the main stream, capped at 720p, never past the viewer's
+  position. Watch progress, beats, royalty seconds, signals, playback events
+  and ads are held meanwhile; closing goes back to where the viewer was.
+  Sound (`recapSound`, `features.recapSound`, off by default) at 30% with
+  fades, a speaker toggle the device remembers.
+- `onRecapOpen`, `onRecapClose`, `openRecapOnStart`, and
+  `findEYZFlowRecapOffer` for a Recap button on the app's film page;
+  `loadEYZFlowRecap` and the recap rules are exported.
+- Config: `features.recap` (on when missing), `features.recapVideo` and
+  `features.recapSound` (off when missing).
+
 ## 0.9.2
 
 - Forced subtitles (EYF-520): forced tracks now play whenever full

@@ -656,7 +656,8 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
   RecapScopeData _recapScope() {
     final w = widget;
     final bool own = _picked == null;
-    final bool resumed = own && (w.progressSeconds ?? 0) > 0;
+    // Only a film resumes; a trailer always starts at the beginning.
+    final bool resumed = own && _isProtected && (w.progressSeconds ?? 0) > 0;
     return RecapScopeData(
       film: _filmRecap,
       season: _seasonRecap,

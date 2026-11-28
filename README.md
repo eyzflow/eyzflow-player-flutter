@@ -273,6 +273,9 @@ Android and iOS; Android TV and Tizen use the player's own TV overlay):
 | `features.skipButtons` | false: no "Skip intro / recap / credits" button (the signal events still come) | same | same |
 | `skipButtonTypes.*` | `intro`, `recap`, `openingCredits`, `closingCredits`: which signals get a skip button (default: all but closing credits) | same | same |
 | `features.endScreen`, `endScreen.*` | false: no end screen; `autoplaySeconds` (0–30), `showAt` (`credits`/`end`), `shrinkVideo`, `secondsBeforeEnd` (0–120, without closing credits) tune it | same | same |
+| `features.recap` | false: no recap (on when missing), see [Recap](#recap) | same | same |
+| `features.recapVideo` | true: each slide plays its moment of the film (off when missing) | same | – (stills) |
+| `features.recapSound` | true: the moments play with sound at 30% unless the viewer turned it off (off when missing) | same | – |
 | `drm.parameters` | into the DRM `access-token`; `storefront_id` also opens the playback session | same | same |
 | `watchProgress.completedPercent` | from this share of the film on (50–100, default 95; 100: only the end) its watch progress is saved as completed | same | same |
 
@@ -330,6 +333,115 @@ EYZFlowPlayer(
 config's theme styles it. On TV it takes the remote's focus. For a layout of
 your own, `overlayBuilder` is asked at each signal and after the end, and
 wins when it returns a widget. See [doc/player.md](doc/player.md#end-screen-and-overlays).
+
+## Recap
+
+A recap catches the viewer up on the film so far: a slideshow of stills, each
+with a title and a few lines, made in the dashboard (Stream → AI Recaps). The
+player finds it by itself at `{streamId}/recaps/index.json` on the stream CDN
+and offers it with a Recap icon among the control bar's buttons: in Media3's
+bottom bar on Android, under the Cast button over AVKit's controls on iOS, in
+the bottom row beside audio and subtitles on TV. Right after a resume, or at
+the start of an episode, a Recap button also shows over the video for a short
+while, shaped like the Skip intro button.
+
+```dart
+EYZFlowPlayer(
+  streamId: film.streamId,
+  title: film.title,
+  progressSeconds: progress.seconds,
+  lastWatchedAt: progress.lastWatchedAt, // "Catch up on the story" after 3+ days
+  seasonRecap: episode.seasonRecapUrl,    // content API full_film.season_recaps, viewer's language
+  recapVideo: true,                       // else the config's features.recapVideo
+  onRecapOpen: (recap) => log('recap ${recap.language}, ${recap.slides} slides'),
+  onRecapClose: () => log('recap closed'),
+)
+```
+
+- **When:** only where it helps, and never spoiling:
+
+  | Moment | Control bar icon | Button over the video |
+  | --- | --- | --- |
+  | Film not started, or less than 5 minutes in | No | No |
+  | 5 minutes in, with at least 2 slides up to there | Yes | No |
+  | Resuming there (`progressSeconds` > 0), first 20 seconds | Yes | Yes ("Recap") |
+  | Resuming 3 or more days after `lastWatchedAt`, first 20 seconds | Yes | Yes, prominently ("Catch up on the story") |
+  | Start of an episode with a `seasonRecap` (first 5 minutes) | Yes ("Previously") | First 20 seconds, prominently |
+  | Film finished (the end, the end screen) | No | No |
+  | No recap, during an ad, while casting, under the app's overlay | No | No |
+  | A skip button showing | Yes | No |
+
+  On TV the button over the video holds the remote's focus while the controls
+  are hidden, so OK opens the recap (the skip button wins when both apply).
+- **Length:** the slides about what the viewer has already seen, at most 12.
+  With more, every slide from the last 15 minutes stays and the rest are the
+  earlier slides that matter most (`&p=`), in film order.
+- **Showing it:** it pauses the film and plays the slides over it as a photo
+  stack: each photo lands from the side the slideshow travels, drifts, and
+  moves back in the stack when the next one lands; a blurred glow of the
+  picture tints the background, the title and text sit bottom left, progress
+  segments run on top, no slide numbers. Each slide moves on after its cue
+  length. Back, play/pause, Next and "Continue watching" sit at the bottom,
+  close in the header; Back on the remote or the system back closes it, and
+  the film plays on. With the platform's reduced motion (Android's "Remove
+  animations", iOS's Reduce Motion) nothing moves.
+- **Video (Android, iOS, Android TV):** `recapVideo` (or
+  `features.recapVideo`, off by default) plays each slide's moment of the film
+  on its photo instead of the still: from the main stream on the film's own
+  player, starting at the slide's `#t`, for the slide's length plus a second,
+  never within a second of the viewer's position. The still shows first and
+  gives way once a frame of the moment plays. The surface is moved onto the
+  photo, not transformed (platform views do not follow transforms), so the
+  front photo rests untilted under it. Quality is capped at 720p meanwhile;
+  closing puts the film back where the viewer was, with its volume. While a
+  moment plays nothing counts as watching: no watch progress, beats,
+  royalty seconds, signals, `onPlaybackEvent` or ad breaks. Stills stay for a
+  season recap, a slide without its own `#t`, a stream with ads, reduced
+  motion and Tizen. The next moment is not preloaded: Media3 and AVPlayer
+  buffer only around the playhead and keep no cache another request could
+  warm, so the still covers the seek.
+  - **Sound:** off unless `recapSound` (or `features.recapSound`) says
+    otherwise. When on, the film plays at 30% under the text, fading in over
+    0.6 s when a moment appears and out over its last 0.6 s. A speaker button
+    in the recap's header toggles it; the viewer's choice is kept on the
+    device (`SharedPreferences`, `eyzflow-recap-sound`) and wins over the
+    default.
+- **Language:** the viewer's subtitle language in the app (the remembered
+  subtitle choice), then the player's `language`, then the device's
+  languages, else the first one listed. The recap's buttons follow the
+  recap's own language (en, de, fr, nl).
+- **None:** a stream without a recap (a 404, anything that cannot be read)
+  shows no button and logs nothing. `recap: false` or `features.recap: false`
+  turn it off; `recapUrl` reads that VTT instead of the stream's own.
+- **Format:** WebVTT whose cue times are the slideshow's clock. Line 1 of a
+  cue is the image path relative to the VTT, with `#t=<seconds>` for the film
+  moment (a slide without one goes with the slide before it) and optionally
+  `&p=<1-3>` for how much it matters; line 2 the title; the rest the text. It
+  is read on its own and never given to the player, so subtitles are not
+  affected.
+
+### A Recap button on your film page
+
+`findEYZFlowRecapOffer` says whether the film's recap is worth offering
+before playback, by the same rules (5 minutes in with at least 2 slides,
+prominently 3 or more days after the last watch, never for a finished film).
+It fetches nothing under 5 minutes. The button opens the player with
+`openRecapOnStart: true`: the recap opens as soon as the film stands at its
+start position, and closing it plays on.
+
+```dart
+final offer = await findEYZFlowRecapOffer(
+  streamId: film.streamId,
+  position: progress.seconds,
+  completed: progress.completed,
+  lastWatchedAt: progress.lastWatchedAt,
+  languages: [appLanguage],
+);
+// null: no button. offer.prominent: "Catch up on the story".
+```
+
+`loadEYZFlowRecap` (the loader), `parseRecapVtt`, `condenseRecapSlides`,
+`recapOffer` and the other rules are exported too (`lib/src/recap/`).
 
 ## Layout
 

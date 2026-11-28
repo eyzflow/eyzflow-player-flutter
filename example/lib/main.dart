@@ -66,6 +66,16 @@ class _LoaderPageState extends State<LoaderPage> {
   final _endScreenIds = TextEditingController(
     text: const String.fromEnvironment('EYZFLOW_END_SCREEN_IDS'),
   );
+  // Recap: a VTT to show instead of the stream's own, the season recap of
+  // the episodes before, and how long ago the viewer last watched.
+  final _recapUrl = TextEditingController(
+    text: const String.fromEnvironment('EYZFLOW_RECAP_URL'),
+  );
+  final _seasonRecapUrl = TextEditingController();
+  final _lastWatchedDays = TextEditingController();
+  bool _recapVideo = const bool.fromEnvironment('EYZFLOW_RECAP_VIDEO');
+  bool _recapSound = false;
+  bool _openRecapOnStart = false;
 
   bool _isFeature = !const bool.fromEnvironment('EYZFLOW_TRAILER');
 
@@ -154,6 +164,20 @@ class _LoaderPageState extends State<LoaderPage> {
             return upload(beat);
           },
           endScreen: _endScreen(),
+          recapUrl: Uri.tryParse(_recapUrl.text.trim())?.takeIf(),
+          seasonRecap: Uri.tryParse(_seasonRecapUrl.text.trim())?.takeIf(),
+          lastWatchedAt: switch (int.tryParse(_lastWatchedDays.text.trim())) {
+            final int days => DateTime.now().subtract(Duration(days: days)),
+            null => null,
+          },
+          recapVideo: _recapVideo,
+          recapSound: _recapSound,
+          openRecapOnStart: _openRecapOnStart,
+          onRecapOpen: (recap) => _add(
+            'recap opened (${recap.language}, "${recap.title}", '
+            '${recap.slides} slides)',
+          ),
+          onRecapClose: () => _add('recap closed'),
           onPlaybackEvent: (event) => _add(event.toString()),
           onLimitReached: (limit) => _add(
             'limit ${limit.code.wireName}: '
@@ -213,6 +237,9 @@ class _LoaderPageState extends State<LoaderPage> {
       _castReceiver,
       _startAt,
       _endScreenIds,
+      _recapUrl,
+      _seasonRecapUrl,
+      _lastWatchedDays,
     ]) {
       c.dispose();
     }
@@ -306,6 +333,42 @@ class _LoaderPageState extends State<LoaderPage> {
             'End screen stream IDs',
             helper: 'Comma-separated: the first is Up next, the rest the row',
           ),
+          _field(
+            _recapUrl,
+            'Recap VTT URL',
+            helper: "Empty for the stream's own recaps/index.json",
+            keyboard: TextInputType.url,
+          ),
+          _field(
+            _seasonRecapUrl,
+            'Season recap VTT URL',
+            helper: 'Offered as "Previously" in the first 5 minutes',
+            keyboard: TextInputType.url,
+          ),
+          _field(
+            _lastWatchedDays,
+            'Last watched (days ago)',
+            helper: '3 or more: "Catch up on the story" after a resume',
+            keyboard: TextInputType.number,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Recap with video'),
+            value: _recapVideo,
+            onChanged: (value) => setState(() => _recapVideo = value),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Recap sound on by default'),
+            value: _recapSound,
+            onChanged: (value) => setState(() => _recapSound = value),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Open the recap on start'),
+            value: _openRecapOnStart,
+            onChanged: (value) => setState(() => _openRecapOnStart = value),
+          ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('TV layout'),
@@ -341,4 +404,9 @@ class _LoaderPageState extends State<LoaderPage> {
       ),
     );
   }
+}
+
+extension on Uri {
+  /// This URL when it is a full one, else null (an empty field).
+  Uri? takeIf() => hasScheme && host.isNotEmpty ? this : null;
 }
