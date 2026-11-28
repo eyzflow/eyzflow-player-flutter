@@ -1,4 +1,3 @@
-import 'dart:async';
 
 import 'package:eyzflow_player/eyzflow_player.dart';
 import 'package:eyzflow_player/src/bloc/videoplayer_feature_bloc.dart';

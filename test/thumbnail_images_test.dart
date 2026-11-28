@@ -87,7 +87,9 @@ void main() {
 
     expect(
       requests.map((Uri u) => u.pathSegments.last),
-      unorderedEquals(<String>[for (int i = 0; i < 5; i++) 'thumb_$i.png']),
+      unorderedEquals(<String>[
+        for (int i = 0; i < 5; i++) 'thumb_$i.png',
+      ]),
     );
     for (final Uri url in images.images) {
       expect(images.isLoaded(url), isTrue);
@@ -100,23 +102,20 @@ void main() {
     expect(requests, hasLength(5));
   });
 
-  test(
-    'a sprite that fails to load leaves its tiles without a frame',
-    () async {
-      final ThumbnailImages images = ThumbnailImages(
-        _track(4),
-        loader: ThumbnailLoader(
-          client: MockClient((_) async => http.Response('', 404)),
-        ),
-      );
-      addTearDown(images.dispose);
+  test('a sprite that fails to load leaves its tiles without a frame', () async {
+    final ThumbnailImages images = ThumbnailImages(
+      _track(4),
+      loader: ThumbnailLoader(
+        client: MockClient((_) async => http.Response('', 404)),
+      ),
+    );
+    addTearDown(images.dispose);
 
-      await images.preload();
+    await images.preload();
 
-      expect(images.images.any(images.isLoaded), isFalse);
-      expect(images.imageFor(images.track.tiles.first), isNull);
-    },
-  );
+    expect(images.images.any(images.isLoaded), isFalse);
+    expect(images.imageFor(images.track.tiles.first), isNull);
+  });
 
   testWidgets('a tile is cut without the tile above it', (tester) async {
     await tester.runAsync(() async {
@@ -176,10 +175,10 @@ void main() {
           final int row = tile.y! ~/ _tileHeight;
           final List<int> colour = _gridColour(column, row);
           final ui.Image frame = await _frame(images, tile);
-          expect(
-            <int>[frame.width, frame.height],
-            <int>[_tileWidth, _tileHeight],
-          );
+          expect(<int>[frame.width, frame.height], <int>[
+            _tileWidth,
+            _tileHeight,
+          ]);
           await _expectOnly(frame, colour, '$column,$row cut');
 
           // The preview is 192 wide and drawn at the screen's pixel ratio,
