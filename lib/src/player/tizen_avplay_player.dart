@@ -3,12 +3,16 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/source.dart';
 import '../end_screen/end_screen.dart' show PlayerOverlayControls;
 import '../end_screen/end_screen_view.dart';
+import '../recap/recap_controller.dart';
+import '../recap/recap_rules.dart';
+import '../recap/recap_slideshow.dart';
 import '../signals/stream_signals.dart';
 
 import 'package:video_player_avplay/video_player.dart';
@@ -271,6 +275,77 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
 
   void _onOverlayChanged() {
     if (mounted) setState(() {});
+    _feedRecap();
+  }
+
+  /// The recap, with stills: AVPlay's seeks are too slow for its moments.
+  late final RecapController _recap = RecapController(
+    host: _TizenRecapHost(this),
+  )..addListener(_onRecapChanged);
+  RecapShow? _recapShow;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _recap.scope = RecapScope.maybeOf(context);
+  }
+
+  void _feedRecap() {
+    if (!mounted) return;
+    final PlaybackFacts facts = _facts.value;
+    final StreamSignal? signal = _signals.value;
+    _recap.update(
+      position: facts.position == null
+          ? null
+          : facts.position!.inMilliseconds / 1000,
+      finished: facts.atEnd,
+      blocked:
+          !_ready ||
+          (_ads?.inBreak ?? false) ||
+          _overlay.active ||
+          !widget.options.controls,
+      skipShowing:
+          widget.options.skipButtons &&
+          !_overlay.active &&
+          signal != null &&
+          widget.options.skipButtonTypes.allows(signal.type),
+      ads: widget.options.ads != null,
+    );
+  }
+
+  void _onRecapChanged() {
+    if (!mounted) return;
+    final RecapSession? session = _recap.session;
+    if (session == null && _recapShow != null) {
+      _recapShow!.dispose();
+      _recapShow = null;
+    } else if (session != null && !identical(_recapShow?.session, session)) {
+      _recapShow?.dispose();
+      _recapShow = RecapShow(session: session, sound: false);
+    }
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      setState(() {});
+    }
+  }
+
+  /// The Recap button in the controls' bottom row, and over the video while
+  /// they are hidden.
+  PlayerControlsRecap? _recapEntry() {
+    final RecapOffer? offer = _recap.offer;
+    if (offer == null || _recap.isOpen) return null;
+    final ({String label, String tooltip}) labels = _recap.labelsFor(offer);
+    return PlayerControlsRecap(
+      label: labels.label,
+      tooltip: labels.tooltip,
+      button: offer.button,
+      prominent: offer.prominent,
+      onOpen: () => unawaited(_recap.open(offer.kind)),
+    );
   }
 
   WidevineLicenseClient get _licenseClient =>
@@ -280,6 +355,7 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
   void initState() {
     super.initState();
     _overlay.addListener(_onOverlayChanged);
+    _signals.addListener(_feedRecap);
     unawaited(_start());
   }
 
@@ -348,6 +424,8 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
       ..position(null)
       ..signals = const <StreamSignal>[];
     _facts.value = const PlaybackFacts();
+    _recap.abandon();
+    _recap.reset();
     unawaited(
       markers.then((HlsMarkers found) {
         if (mounted && identical(_events, events)) {
@@ -381,6 +459,7 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
           playing: value.isPlaying,
           ended: value.isCompleted,
         );
+        _feedRecap();
       },
       // The controller opens at the resume position itself; see
       // [_createAvplayController].
@@ -464,6 +543,7 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
   }
 
   void _onAdsChanged() {
+    _feedRecap();
     if (mounted) setState(() {});
     _updateAdCountdown(_lastValue, jumped: false);
   }
@@ -617,7 +697,11 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
   @override
   void dispose() {
     _request++;
+    _recap.removeListener(_onRecapChanged);
+    _recap.dispose();
+    _recapShow?.dispose();
     _disposeAds();
+    _signals.removeListener(_feedRecap);
     _signals.dispose();
     _overlay.removeListener(_onOverlayChanged);
     _overlay.dispose();
@@ -734,9 +818,19 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
                 skipButton: widget.options.skipButtons && !_overlay.active,
                 skipButtonTypes: widget.options.skipButtonTypes,
                 captionsBuilder: _buildCaptions,
+                recap: _recapEntry(),
+                suspended: _recap.isOpen,
               ),
             ),
           ),
+          if (_recapShow case final RecapShow show)
+            RecapSlideshow(
+              key: ValueKey<RecapShow>(show),
+              show: show,
+              onClose: () => unawaited(_recap.close()),
+              theme: widget.options.controlsTheme,
+              remote: true,
+            ),
         ],
       ),
     );
@@ -1183,3 +1277,32 @@ Uri _hlsMaster(VideoplayerTarget target) => switch (target) {
   VideoplayerTrailerTarget(:final source) => source.hlsStreamUrl,
   VideoplayerSourceTarget(:final source) => source.hlsStreamUrl,
 };
+
+/// What the recap may do with [TizenAvplayPlayer]'s film: pause and play it
+/// around the slideshow. No moments: stills only.
+final class _TizenRecapHost implements RecapPlaybackHost {
+  _TizenRecapHost(this._player);
+
+  final _TizenAvplayPlayerState _player;
+
+  @override
+  double? get position {
+    final Duration? at = _player._playback?.value.position;
+    return at == null ? null : at.inMilliseconds / 1000;
+  }
+
+  @override
+  Future<void> pause() => _player._playback?.pause() ?? Future<void>.value();
+
+  @override
+  Future<void> play() => _player._playback?.play() ?? Future<void>.value();
+
+  @override
+  void recapWillOpen() {}
+
+  @override
+  void recapDidClose() => _player._feedRecap();
+
+  @override
+  RecapMomentPlayer? get moments => null;
+}

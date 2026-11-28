@@ -261,6 +261,26 @@ class VideoPlayerView(
                     }
                 }
 
+                // EYZFlow patch: Recap, in the bottom bar beside the other
+                // buttons. Shown while Dart offers the recap; a tap only
+                // tells Dart, which opens it.
+                findViewById<ImageButton>(R.id.eyzflow_player_recap)?.apply {
+                    setOnClickListener {
+                        if (isDisposed) return@setOnClickListener
+                        controllerId?.let { id ->
+                            SharedPlayerManager.sendControllerEvent(id, "recapRequested", emptyMap())
+                        }
+                    }
+                    controllerId?.let { id ->
+                        EYZFlowPlayerPlugin.registerRecapButton(id) { visible, label ->
+                            post {
+                                visibility = if (visible) View.VISIBLE else View.GONE
+                                if (label != null) contentDescription = label
+                            }
+                        }
+                    }
+                }
+
                 // Configure HDR rendering
                 if (!session.enableHDR) {
                     NpLog.d(TAG, "🎨 HDR disabled for PlayerView - ExoPlayer will tone-map to SDR")
@@ -782,7 +802,10 @@ class VideoPlayerView(
         // Remove this view from the plugin's static registry (otherwise the
         // map keeps a strong reference to every view ever created)
         EYZFlowPlayerPlugin.unregisterView(viewId)
-        controllerId?.let { EYZFlowPlayerPlugin.unregisterCastButton(it) }
+        controllerId?.let {
+            EYZFlowPlayerPlugin.unregisterCastButton(it)
+            EYZFlowPlayerPlugin.unregisterRecapButton(it)
+        }
 
         // Exit fullscreen if active
         if (isFullScreen) {

@@ -28,6 +28,8 @@ extension VideoPlayerView {
         button.isHidden = !visible
         // Over AVKit's controls, which it may have added after the button.
         view.bringSubviewToFront(button)
+        // The Recap button moves into or out of the slot below.
+        placeRecapButton()
         result(nil)
     }
 

@@ -310,7 +310,9 @@ class _RecapSlideshowState extends State<RecapSlideshow>
             precacheImage(
               NetworkImage(url.toString()),
               context,
-            ).catchError((_) {}),
+              // A missing image shows the card without it; nothing to log.
+              onError: (Object _, StackTrace? _) {},
+            ),
           );
         }
       }
@@ -1439,7 +1441,7 @@ class RecapOfferButton extends StatefulWidget {
 }
 
 class _RecapOfferButtonState extends State<RecapOfferButton>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _in = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 300),

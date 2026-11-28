@@ -99,6 +99,12 @@
       <ImageButton android:id="@id/exo_repeat_toggle"
           style="@style/ExoStyledControls.Button.Bottom.RepeatToggle"/>
 
+      <!-- EYZFlow patch: Recap, shown while the app offers the recap. -->
+      <ImageButton android:id="@+id/eyzflow_player_recap"
+          style="@style/ExoStyledControls.Button.Bottom"
+          android:src="@drawable/eyzflow_player_recap"
+          android:visibility="gone"/>
+
       <ImageButton android:id="@id/exo_subtitle"
           style="@style/ExoStyledControls.Button.Bottom.CC"/>
 
