@@ -237,6 +237,23 @@ class VideoPlayerMethodChannel {
     }
   }
 
+  /// Shows or hides the Recap button over AVKit's controls (iOS, EYZFlow
+  /// patch).
+  Future<void> setRecapButtonVisible(bool visible, {String? label}) async {
+    try {
+      await _methodChannel.invokeMethod<void>(
+        'setRecapButtonVisible',
+        <String, Object>{
+          'viewId': primaryPlatformViewId,
+          'visible': visible,
+          'label': ?label,
+        },
+      );
+    } catch (e) {
+      debugPrint('Error calling setRecapButtonVisible: $e');
+    }
+  }
+
   Future<void> setEmbeddedTextScale(double scale) async {
     try {
       await _methodChannel.invokeMethod<void>(

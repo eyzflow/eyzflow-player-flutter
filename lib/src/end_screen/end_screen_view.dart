@@ -97,9 +97,20 @@ class PlayerOverlayLayer extends StatefulWidget {
     required this.state,
     this.theme = const PlayerControlsTheme(),
     this.remote = false,
+    this.below,
+    this.surfaceRect,
   });
 
   final Widget surface;
+
+  /// Drawn under the surface: the recap's backdrop while the recap plays the
+  /// film's moments on its front photo. Its slot is always there, so the
+  /// surface keeps its place in the tree.
+  final Widget? below;
+
+  /// While not null, where the surface goes instead (the recap's front photo,
+  /// or out of sight), at once.
+  final ValueListenable<Rect?>? surfaceRect;
 
   /// The signal playback is in, and all of the stream's signals.
   final SignalTracker signal;
@@ -128,7 +139,11 @@ class _PlayerOverlayLayerState extends State<PlayerOverlayLayer> {
   Widget build(BuildContext context) {
     final PlayerOverlayScope? scope = PlayerOverlayScope.maybeOf(context);
     return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[widget.signal, widget.facts]),
+      listenable: Listenable.merge(<Listenable?>[
+        widget.signal,
+        widget.facts,
+        widget.surfaceRect,
+      ]),
       builder: (BuildContext context, _) {
         final StreamSignal? signal = widget.signal.value;
         final PlaybackFacts facts = widget.facts.value;
@@ -209,17 +224,27 @@ class _PlayerOverlayLayerState extends State<PlayerOverlayLayer> {
                   );
             final Rect full = Rect.fromLTWH(0, 0, width, height);
             final double tvScale = widget.remote ? TvCanvas.scaleFor(box) : 1;
-            final Rect rect = shrunk ? small : full;
+            final Rect? recapRect = widget.surfaceRect?.value;
+            final Rect rect = recapRect ?? (shrunk ? small : full);
             const Duration motion = Duration(milliseconds: 350);
             return Stack(
               fit: StackFit.expand,
               children: <Widget>[
+                Positioned.fill(
+                  key: const ValueKey<String>('eyzflow-surface-below'),
+                  child: widget.below ?? const SizedBox.shrink(),
+                ),
                 AnimatedPositioned.fromRect(
+                  key: const ValueKey<String>('eyzflow-surface'),
                   rect: rect,
-                  duration: motion,
+                  duration: recapRect != null ? Duration.zero : motion,
                   curve: Curves.easeOutCubic,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(shrunk ? 10 : 0),
+                    borderRadius: BorderRadius.circular(
+                      recapRect != null
+                          ? widget.theme.radius * 0.5
+                          : (shrunk ? 10 : 0),
+                    ),
                     child: widget.surface,
                   ),
                 ),

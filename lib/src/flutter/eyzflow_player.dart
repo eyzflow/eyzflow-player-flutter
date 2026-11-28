@@ -7,6 +7,9 @@ import '../player/playback_event.dart';
 import '../player/playback_target.dart';
 import '../player/watch_progress_recorder.dart';
 import '../core/watch_history_store.dart';
+import '../recap/recap.dart';
+import '../recap/recap_controller.dart';
+import '../recap/recap_rules.dart';
 import '../videoplayer_feature.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -105,6 +108,15 @@ class EYZFlowPlayer extends StatefulWidget {
     this.enableCast = true,
     this.castBackend,
     this.debugOperatingSystemOverride,
+    this.recap = true,
+    this.recapUrl,
+    this.recapVideo,
+    this.recapSound,
+    this.lastWatchedAt,
+    this.seasonRecap,
+    this.openRecapOnStart = false,
+    this.onRecapOpen,
+    this.onRecapClose,
   });
 
   /// The stream's id (not the catalogue id).
@@ -255,6 +267,49 @@ class EYZFlowPlayer extends StatefulWidget {
   /// production reads the real platform.
   final String? debugOperatingSystemOverride;
 
+  /// Recap: the story so far as a slideshow, from the stream's
+  /// `recaps/index.json` on the stream CDN, in the viewer's language. False
+  /// turns it off; so does the config's `features.recap: false`. A stream
+  /// without a recap shows no button and logs nothing.
+  final bool recap;
+
+  /// The URL of a recap VTT to show instead of the stream's own.
+  final Uri? recapUrl;
+
+  /// The recap plays each slide's moment of the film on its photo instead of
+  /// the still, from the main stream (Android and iOS). Overrides the
+  /// config's `features.recapVideo` (default off). Film recaps only: a
+  /// season recap, a stream with ads, or a viewer who asked for reduced
+  /// motion keep the stills.
+  final bool? recapVideo;
+
+  /// With [recapVideo], whether the film's sound plays quietly under the
+  /// moments when the viewer never chose: a speaker button in the recap
+  /// toggles it, and the viewer's choice is remembered on the device.
+  /// Overrides the config's `features.recapSound` (default off).
+  final bool? recapSound;
+
+  /// When the viewer last watched this film. A resume 3 or more days after it
+  /// shows the Recap button prominently ("Catch up on the story").
+  final DateTime? lastWatchedAt;
+
+  /// A recap of the episodes before (the URL of a recap VTT, e.g. the content
+  /// API's `full_film.season_recaps` entry in the viewer's language), offered
+  /// at the start of this episode as "Previously".
+  final Uri? seasonRecap;
+
+  /// Open the film's recap as soon as the film stands at its start position,
+  /// e.g. after a Recap button on the app's film page
+  /// ([findEYZFlowRecapOffer]). Only in the first seconds of playback; a
+  /// stream without a recap just plays. Closing it plays on.
+  final bool openRecapOnStart;
+
+  /// The viewer opened the recap (the film pauses).
+  final ValueChanged<RecapOpened>? onRecapOpen;
+
+  /// The viewer closed the recap; the film plays on.
+  final VoidCallback? onRecapClose;
+
   @override
   State<EYZFlowPlayer> createState() => _EYZFlowPlayerState();
 }
@@ -382,6 +437,12 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
 
   PlayerOptions _options = const PlayerOptions();
 
+  /// The recaps found for the stream playing.
+  EYZFlowRecap? _filmRecap;
+  EYZFlowRecap? _seasonRecap;
+  var _recapRun = 0;
+  late final DateTime _loadedAt = DateTime.now();
+
   /// The config [EYZFlowPlayer.configId] loaded, if any.
   PlayerConfig? _remoteConfig;
 
@@ -501,6 +562,7 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
       applyTheme: remote != null || w.config?.theme != null,
     );
     _setUpCast(w.enableCast && config.features.chromecast);
+    unawaited(_loadRecaps(client));
     final String? storefrontId = w.storefrontId ?? config.drm?.storefrontId;
     _storefrontId = storefrontId;
     final coordinator = PlaybackCoordinator(
@@ -548,6 +610,71 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
     });
     await coordinator.start();
   }
+
+  /// Loads the stream's recap (and the season recap) quietly: a failure means
+  /// no recap. A custom URL and the season recap belong to the app's stream,
+  /// not to one the end screen picked.
+  Future<void> _loadRecaps(http.Client client) async {
+    final int run = ++_recapRun;
+    setState(() {
+      _filmRecap = null;
+      _seasonRecap = null;
+    });
+    final w = widget;
+    if (!w.recap || !_config.features.recap) return;
+    final bool own = _picked == null;
+    final List<String> languages = recapLanguages(<String?>[
+      // The viewer's subtitle language in the app, then the player's (the
+      // app's) language.
+      getSubtitlePreferenceStoreOrNull()?.languageCode,
+      w.language,
+    ]);
+    final Future<EYZFlowRecap?> film = loadEYZFlowRecap(
+      streamId: _streamId,
+      url: own ? w.recapUrl : null,
+      languages: languages,
+      client: client,
+    );
+    final Uri? seasonUrl = own ? w.seasonRecap : null;
+    final Future<EYZFlowRecap?> season = seasonUrl == null
+        ? Future<EYZFlowRecap?>.value()
+        : loadEYZFlowRecap(
+            streamId: _streamId,
+            url: seasonUrl,
+            languages: languages,
+            client: client,
+          );
+    final EYZFlowRecap? filmRecap = await film;
+    final EYZFlowRecap? seasonRecap = await season;
+    if (!mounted || run != _recapRun) return;
+    setState(() {
+      _filmRecap = filmRecap;
+      _seasonRecap = seasonRecap;
+    });
+  }
+
+  RecapScopeData _recapScope() {
+    final w = widget;
+    final bool own = _picked == null;
+    final bool resumed = own && (w.progressSeconds ?? 0) > 0;
+    return RecapScopeData(
+      film: _filmRecap,
+      season: _seasonRecap,
+      video: w.recapVideo ?? _config.features.recapVideo,
+      sound: w.recapSound ?? _config.features.recapSound,
+      resumed: resumed,
+      resumedAfterBreak:
+          resumed && isLongRecapBreak(w.lastWatchedAt, _loadedAt),
+      language: w.language,
+      openOnStart: own && w.openRecapOnStart,
+      onOpen: _onRecapOpen,
+      onClose: _onRecapClose,
+    );
+  }
+
+  void _onRecapOpen(RecapOpened opened) => widget.onRecapOpen?.call(opened);
+
+  void _onRecapClose() => widget.onRecapClose?.call();
 
   void _onStatus() {
     final coordinator = _coordinator;
@@ -894,18 +1021,22 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
           onPick: _pick,
           child: CastTrackScope(
             attach: _attachPhoneTracks,
-            child: VideoplayerFeatureView(
-              key: ValueKey((coordinator, _playerGeneration)),
-              videoSource: source,
-              isTv: widget.isTv,
-              watchProgressRecorder: _recorder,
-              onCloseRequested: _close,
-              onPlaybackEvent: _onEvent,
-              playerBuilder: widget.playerBuilder,
-              debugOperatingSystemOverride: widget.debugOperatingSystemOverride,
-              castAvailable: _castAvailable,
-              onCastRequested: _onCastRequested,
-              options: _options,
+            child: RecapScope(
+              data: _recapScope(),
+              child: VideoplayerFeatureView(
+                key: ValueKey((coordinator, _playerGeneration)),
+                videoSource: source,
+                isTv: widget.isTv,
+                watchProgressRecorder: _recorder,
+                onCloseRequested: _close,
+                onPlaybackEvent: _onEvent,
+                playerBuilder: widget.playerBuilder,
+                debugOperatingSystemOverride:
+                    widget.debugOperatingSystemOverride,
+                castAvailable: _castAvailable,
+                onCastRequested: _onCastRequested,
+                options: _options,
+              ),
             ),
           ),
         );

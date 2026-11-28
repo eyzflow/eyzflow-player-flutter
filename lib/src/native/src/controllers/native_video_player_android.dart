@@ -40,6 +40,30 @@ extension AndroidPlaybackController on NativeVideoPlayerController {
     }
   }
 
+  /// Taps on the Recap button in the native controls (EYZFlow patch).
+  Stream<void> get recapRequests => _recapRequests.stream;
+
+  /// Shows or hides the Recap button (EYZFlow patch): on Android in Media3's
+  /// controls beside Cast, on iOS over AVKit's controls under the Cast
+  /// button. [label] is its accessibility label.
+  Future<void> setRecapButtonVisible(bool visible, {String? label}) async {
+    if (_recapButtonVisible == visible && _recapButtonLabel == label) return;
+    _recapButtonVisible = visible;
+    _recapButtonLabel = label;
+    try {
+      if (_isAndroidPlayback) {
+        await _androidInvoke<void>('setRecapButtonVisible', {
+          'visible': visible,
+          'label': ?label,
+        });
+      } else if (_isIOSPlayback && !_isDisposed) {
+        await _methodChannel?.setRecapButtonVisible(visible, label: label);
+      }
+    } on Object catch (e) {
+      debugPrint('Error calling setRecapButtonVisible: $e');
+    }
+  }
+
   Future<T?> _androidInvoke<T>(
     String method, [
     Map<String, Object> arguments = const {},
@@ -73,6 +97,10 @@ extension AndroidPlaybackController on NativeVideoPlayerController {
     if (_isDisposed) return false;
     final name = map['event'];
     // Android and iOS both send it.
+    if (name == 'recapRequested') {
+      if (!_recapRequests.isClosed) _recapRequests.add(null);
+      return true;
+    }
     if (name == 'castRequested') {
       if (!_castRequests.isClosed) {
         _castRequests.add(

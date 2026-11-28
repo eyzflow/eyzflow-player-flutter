@@ -272,6 +272,14 @@ class NativeVideoPlayerController {
   /// Whether the Cast button is shown; applied again to each new iOS view.
   bool _castButtonVisible = false;
 
+  /// Taps on the Recap button (EYZFlow patch).
+  final _recapRequests = StreamController<void>.broadcast();
+
+  /// Whether the Recap button is shown, and its label; applied again to
+  /// each new iOS view.
+  bool _recapButtonVisible = false;
+  String? _recapButtonLabel;
+
   /// Set of platform view IDs that are using this controller
   final Set<int> _platformViewIds = <int>{};
 
@@ -1271,6 +1279,11 @@ class NativeVideoPlayerController {
     if (_castButtonVisible && _isIOSPlayback && _methodChannel != null) {
       unawaited(
         _methodChannel!.setCastButtonVisible(true, label: androidCastLabel),
+      );
+    }
+    if (_recapButtonVisible && _isIOSPlayback && _methodChannel != null) {
+      unawaited(
+        _methodChannel!.setRecapButtonVisible(true, label: _recapButtonLabel),
       );
     }
 
@@ -2430,6 +2443,7 @@ class NativeVideoPlayerController {
 
     await _androidPlaybackEvents.close();
     await _castRequests.close();
+    await _recapRequests.close();
 
     // Stop the stalled-playback watchdogs.
     _cancelWatchdogs();
