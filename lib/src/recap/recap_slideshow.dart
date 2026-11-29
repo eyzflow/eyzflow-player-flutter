@@ -350,11 +350,16 @@ class _RecapSlideshowState extends State<RecapSlideshow>
     moments.stop();
     _hideSurface();
     final RecapSlide slide = _show.slide;
-    final RecapVideoMoment? moment = recapVideoMoment(
-      slide,
-      slide.seconds,
-      widget.viewerPosition,
-    );
+    // A season recap's moment is in the episode its slide names, which the
+    // viewer's position in this one does not limit.
+    final RecapEpisodeMoment? inEpisode = _show.session.episodes
+        ? episodeMoment(slide, slide.seconds)
+        : null;
+    final RecapVideoMoment? moment = _show.session.episodes
+        ? (inEpisode == null
+              ? null
+              : (from: inEpisode.from, until: inEpisode.until))
+        : recapVideoMoment(slide, slide.seconds, widget.viewerPosition);
     if (moment == null) return;
     final int run = _show.state.run;
     _landed = Timer(_reduceMotion(context) ? Duration.zero : _landDuration, () {
@@ -362,6 +367,7 @@ class _RecapSlideshowState extends State<RecapSlideshow>
       _show.surfaceRect.value = _card;
       moments.show(
         moment,
+        stream: inEpisode?.stream,
         onShowing: () {
           if (mounted && _show.state.run == run) _show.setMomentShowing(true);
         },

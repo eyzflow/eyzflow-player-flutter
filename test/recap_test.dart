@@ -18,6 +18,7 @@ RecapSlide slide({
   int? priority,
   String title = '',
   String body = '',
+  String? stream,
 }) => RecapSlide(
   start: start,
   end: end,
@@ -27,6 +28,7 @@ RecapSlide slide({
   priority: priority,
   title: title,
   body: body,
+  stream: stream,
 );
 
 /// A 95-minute film's recap as the backend writes it: 27 slides, one every
@@ -186,6 +188,7 @@ void main() {
         image: 'images/001.jpg',
         at: 754.0,
         priority: null,
+        stream: null,
       ));
       expect(splitRecapImageRef('a.jpg#t=10,20').at, 10);
       expect(splitRecapImageRef('a.jpg#t=00:01:00').at, 60);
@@ -194,16 +197,19 @@ void main() {
         image: 'a.jpg',
         at: null,
         priority: null,
+        stream: null,
       ));
       expect(splitRecapImageRef('images/007.jpg#t=3367&p=3'), (
         image: 'images/007.jpg',
         at: 3367.0,
         priority: 3,
+        stream: null,
       ));
       expect(splitRecapImageRef('a.jpg#p=2&t=10'), (
         image: 'a.jpg',
         at: 10.0,
         priority: 2,
+        stream: null,
       ));
       expect(splitRecapImageRef('a.jpg#t=10&p=4').priority, isNull);
       expect(splitRecapImageRef('a.jpg#t=10&p=').priority, isNull);
@@ -211,6 +217,7 @@ void main() {
         image: 'a.jpg',
         at: null,
         priority: 3,
+        stream: null,
       ));
     });
 
@@ -787,6 +794,110 @@ void main() {
       expect(plays(season: true), isFalse);
       expect(plays(ads: true), isFalse);
       expect(plays(reducedMotion: true), isFalse);
+    });
+  });
+
+  group("a season recap's slides in their episodes (EYF-542)", () {
+    const String e1 = '7d28c865-fe2a-4585-bd02-594738042eb8';
+
+    test('reads &s= with the moment, and only a stream id', () {
+      final RecapDocument doc = parseRecapVtt(
+        <String>[
+          'WEBVTT',
+          '',
+          '1',
+          '00:00:00.000 --> 00:00:05.000',
+          'images/a.jpg#t=252.5&p=3&s=7D28C865-FE2A-4585-BD02-594738042EB8',
+          'Eins',
+          '',
+          '2',
+          '00:00:05.000 --> 00:00:10.000',
+          'images/b.jpg#p=2&s=$e1',
+          'Zwei',
+          '',
+          '3',
+          '00:00:10.000 --> 00:00:15.000',
+          'images/c.jpg#t=12&s=nope',
+          'Drei',
+          '',
+        ].join('\n'),
+      );
+      expect(
+        doc.slides
+            .map((RecapSlide s) => (s.at, s.ownMoment, s.stream, s.priority))
+            .toList(),
+        <(double, bool, String?, int?)>[
+          (252.5, true, e1, 3),
+          // No moment of its own: no stream either (it would play the slide
+          // before's).
+          (252.5, false, null, 2),
+          (12, true, null, null),
+        ],
+      );
+      expect(splitRecapImageRef('a.jpg#s=$e1&t=10'), (
+        image: 'a.jpg',
+        at: 10.0,
+        priority: null,
+        stream: e1,
+      ));
+    });
+
+    test('keeps the stream when the images are resolved', () {
+      final EYZFlowRecap recap = resolveRecap(
+        parseRecapVtt(
+          'WEBVTT\n\n00:00.000 --> 00:05.000\nimg/a.jpg#t=10&s=$e1\nA\n',
+        ),
+        Uri.parse('https://cdn.test/r/recap.vtt'),
+      );
+      expect(recap.slides.single.stream, e1);
+      expect(
+        recap.slides.single.imageUrl.toString(),
+        'https://cdn.test/r/img/a.jpg',
+      );
+    });
+
+    test('plays a season recap only when its slides name their episodes', () {
+      bool plays({
+        bool episodeMoments = true,
+        RecapMedia media = RecapMedia.video,
+        bool ads = false,
+      }) => recapPlaysVideo(
+        media: media,
+        season: true,
+        episodeMoments: episodeMoments,
+        ads: ads,
+        reducedMotion: false,
+      );
+      expect(plays(), isTrue);
+      expect(plays(episodeMoments: false), isFalse);
+      expect(plays(ads: true), isFalse);
+      expect(plays(media: RecapMedia.image), isFalse);
+    });
+
+    test('finds episode moments only on slides with their own moment and a '
+        'stream', () {
+      expect(
+        recapHasEpisodeMoments(<RecapSlide>[slide(at: 10, stream: e1)]),
+        isTrue,
+      );
+      expect(
+        recapHasEpisodeMoments(<RecapSlide>[
+          slide(at: 10, ownMoment: false, stream: e1),
+          slide(at: 10),
+        ]),
+        isFalse,
+      );
+    });
+
+    test("plays a slide's moment in its episode, not limited by the viewer's "
+        'position', () {
+      expect(episodeMoment(slide(at: 2400, stream: e1), 8), (
+        from: 2400.0,
+        until: 2409.0,
+        stream: e1,
+      ));
+      expect(episodeMoment(slide(at: 2400), 8), isNull);
+      expect(episodeMoment(slide(ownMoment: false, stream: e1), 8), isNull);
     });
   });
 }

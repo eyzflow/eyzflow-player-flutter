@@ -10,6 +10,9 @@ import 'package:http/http.dart' as http;
 import '../core/source.dart';
 import '../end_screen/end_screen.dart' show PlayerOverlayControls;
 import '../end_screen/end_screen_view.dart';
+import '../episodes/episodes.dart';
+import '../episodes/episodes_panel.dart';
+import '../episodes/episodes_scope.dart';
 import '../recap/recap_controller.dart';
 import '../recap/recap_rules.dart';
 import '../recap/recap_slideshow.dart';
@@ -285,10 +288,35 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
   )..addListener(_onRecapChanged);
   RecapShow? _recapShow;
 
+  /// The series' episodes around the one playing (EYF-557); null on a film.
+  EpisodesScopeData? _episodes;
+
+  /// The Episodes panel is open.
+  bool _episodesOpen = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _recap.scope = RecapScope.maybeOf(context);
+    _episodes = EpisodesScope.maybeOf(context);
+    if (!(_episodes?.hasPanel ?? false)) _episodesOpen = false;
+  }
+
+  /// Opens the Episodes panel over the film, which plays on; not over the
+  /// recap, the end screen or an ad.
+  void _openEpisodes() {
+    if (!mounted ||
+        !(_episodes?.hasPanel ?? false) ||
+        _recap.isOpen ||
+        _overlay.active ||
+        (_ads?.inBreak ?? false)) {
+      return;
+    }
+    setState(() => _episodesOpen = true);
+  }
+
+  void _closeEpisodes() {
+    if (mounted && _episodesOpen) setState(() => _episodesOpen = false);
   }
 
   void _feedRecap() {
@@ -325,6 +353,8 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
       _recapShow?.dispose();
       _recapShow = RecapShow(session: session, sound: false);
     }
+    // The recap takes over from the Episodes panel.
+    if (_recap.isOpen) _episodesOpen = false;
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
       SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -845,10 +875,26 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
                 skipButtonTypes: widget.options.skipButtonTypes,
                 captionsBuilder: _buildCaptions,
                 recap: _recapEntry(),
-                suspended: _recap.isOpen,
+                episodes: tvEpisodesEntry(_episodes, onOpen: _openEpisodes),
+                suspended: _recap.isOpen || _episodesOpen,
               ),
             ),
           ),
+          if (_episodesOpen && _recapShow == null && !inAdBreak)
+            if (_episodes case final EpisodesScopeData episodes)
+              EpisodesPanel(
+                episodes: episodes.episodes,
+                current: episodes.current,
+                seriesTitle: episodes.seriesTitle,
+                language: episodes.language,
+                theme: widget.options.controlsTheme,
+                remote: true,
+                onSelect: (EYZFlowEpisode episode) {
+                  _closeEpisodes();
+                  episodes.onPlay(episode, EYZFlowEpisodeSource.panel);
+                },
+                onClose: _closeEpisodes,
+              ),
           if (_recapShow case final RecapShow show)
             RecapSlideshow(
               key: ValueKey<RecapShow>(show),
@@ -1331,4 +1377,8 @@ final class _TizenRecapHost implements RecapPlaybackHost {
 
   @override
   RecapMomentPlayer? get moments => null;
+
+  /// AVPlay has a single video plane: a season recap keeps its stills.
+  @override
+  RecapMomentPlayer? get episodeMoments => null;
 }

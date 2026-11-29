@@ -27,13 +27,21 @@ extension VideoPlayerView {
         result(nil)
     }
 
-    /// Lines the Recap button up under the Cast button while that shows.
+    /// Lines the Recap button up under the Cast button while that shows, and
+    /// the episode buttons under those that show.
     @available(iOS 15.0, *)
     func placeRecapButton() {
         let view = playerViewController.view!
-        guard let recap = view.subviews.compactMap({ $0 as? RecapOverlayButton }).first else { return }
         let castShown = view.subviews.contains { ($0 as? CastOverlayButton)?.isHidden == false }
-        recap.place(belowCast: castShown)
+        let recap = view.subviews.compactMap({ $0 as? RecapOverlayButton }).first
+        recap?.place(belowCast: castShown)
+        var slot = (castShown ? 1 : 0) + (recap?.isHidden == false ? 1 : 0)
+        let episodes = view.subviews.compactMap { $0 as? EpisodeOverlayButton }
+        for kind in [EpisodeOverlayButton.Kind.next, .episodes] {
+            guard let button = episodes.first(where: { $0.kind == kind }), !button.isHidden else { continue }
+            slot += 1
+            button.place(slot: slot)
+        }
     }
 
     @objc func recapButtonTapped() {

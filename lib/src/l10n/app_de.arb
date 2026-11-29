@@ -51,5 +51,12 @@
   "recapClose": "Rückblick schließen",
   "recapContinueWatching": "Weiterschauen",
   "recapSoundOn": "Ton einschalten",
-  "recapSoundOff": "Ton ausschalten"
+  "recapSoundOff": "Ton ausschalten",
+  "nextEpisode": "Nächste Folge",
+  "episodes": "Folgen",
+  "episodesSeason": "Staffel {number}",
+  "episodesEpisode": "Folge {number}",
+  "episodesNowPlaying": "Läuft gerade",
+  "episodesMinutes": "{minutes} Min.",
+  "episodesClose": "Folgen schließen"
 }

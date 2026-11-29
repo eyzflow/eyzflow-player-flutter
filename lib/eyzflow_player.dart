@@ -19,6 +19,10 @@ export 'src/player/tizen_device_diagnostics.dart'
 export 'src/player/watch_progress_recorder.dart';
 export 'src/videoplayer_feature.dart';
 
+// Episodes.
+export 'src/episodes/episodes.dart'
+    hide noEpisodeNeighbours, EpisodeNeighbours, EpisodeSeason;
+
 // Recaps.
 export 'src/recap/recap.dart';
 export 'src/recap/recap_rules.dart';
