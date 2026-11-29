@@ -1213,7 +1213,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
             key: ValueKey<RecapShow>(show),
             show: show,
             onClose: () => unawaited(_recap.close()),
-            moments: show.session.video ? _recapMoments : null,
+            moments: _recap.sessionMoments,
             theme: widget.options.controlsTheme,
             remote: widget.useSharedOverlay,
             viewerPosition: _recap.viewerPosition,
