@@ -48,6 +48,7 @@ final class RecapMoments implements RecapMomentPlayer {
     this.volume,
     this.setVolume,
     this.capQuality,
+    this.seekExact,
   });
 
   /// The film's player.
@@ -64,6 +65,14 @@ final class RecapMoments implements RecapMomentPlayer {
 
   /// Caps the picture at [recapVideoMaxHeight] (true) or lifts the cap.
   final Future<void> Function(bool capped)? capQuality;
+
+  /// A seek that lands on the exact time, not the keyframe before it (which
+  /// can be a whole segment earlier, and would play hidden until the moment
+  /// starts). Without it the controller's own seek is used.
+  final Future<void> Function(Duration position)? seekExact;
+
+  Future<void> _seek(VideoplaybackController c, Duration to) =>
+      (seekExact ?? c.seekTo)(to);
 
   double? _viewer;
   double _savedVolume = 1;
@@ -139,7 +148,7 @@ final class RecapMoments implements RecapMomentPlayer {
       // Not before reporting is held.
       await _beginning;
       if (!identical(_listener, listener)) return;
-      await c.seekTo(_seconds(moment.from));
+      await _seek(c, _seconds(moment.from));
       if (!identical(_listener, listener) || _paused) return;
       await c.play();
     }());
@@ -223,9 +232,10 @@ final class RecapMoments implements RecapMomentPlayer {
     final Duration back = _seconds(viewer);
     final Duration? now = c.value.position;
     if (now == null || (now - back).abs() > const Duration(milliseconds: 50)) {
-      await c
-          .seekTo(back)
-          .timeout(const Duration(seconds: 4), onTimeout: () {});
+      await _seek(
+        c,
+        back,
+      ).timeout(const Duration(seconds: 4), onTimeout: () {});
       await _untilNear(c, back);
     }
     hold(false);

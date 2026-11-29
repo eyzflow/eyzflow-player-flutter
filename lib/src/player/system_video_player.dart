@@ -176,6 +176,13 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     setVolume: (double volume) =>
         _nativeController?.setVolume(volume) ?? Future<void>.value(),
     capQuality: _capRecapQuality,
+    seekExact: (Duration position) {
+      final VideoplaybackController? playback = _playback;
+      if (playback == null) return Future<void>.value();
+      return playback is _SystemPlayerController
+          ? playback.seekNotBefore(position)
+          : playback.seekTo(position);
+    },
   );
 
   /// The TV's Recap button over the video, focusable while the controls are

@@ -240,11 +240,9 @@ class _PlayerOverlayLayerState extends State<PlayerOverlayLayer> {
                   duration: recapRect != null ? Duration.zero : motion,
                   curve: Curves.easeOutCubic,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(
-                      recapRect != null
-                          ? widget.theme.radius * 0.5
-                          : (shrunk ? 10 : 0),
-                    ),
+                    // Unclipped on the recap's photo: clipping a native video
+                    // surface is costly on Android TVs.
+                    borderRadius: BorderRadius.circular(shrunk ? 10 : 0),
                     child: widget.surface,
                   ),
                 ),
