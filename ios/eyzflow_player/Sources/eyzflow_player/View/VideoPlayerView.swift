@@ -697,6 +697,8 @@ import QuartzCore
             handleSetCastButtonVisible(call: call, result: result)
         case "setRecapButtonVisible":
             handleSetRecapButtonVisible(call: call, result: result)
+        case "setEpisodeButtons":
+            handleSetEpisodeButtons(call: call, result: result)
         case "getAvailableAudioTracks":
             handleGetAvailableAudioTracks(result: result)
         case "setAudioTrack":

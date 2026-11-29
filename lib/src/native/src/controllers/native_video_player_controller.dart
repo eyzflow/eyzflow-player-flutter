@@ -280,6 +280,14 @@ class NativeVideoPlayerController {
   bool _recapButtonVisible = false;
   String? _recapButtonLabel;
 
+  /// Taps on the Next episode and Episodes buttons (EYZFlow patch).
+  final _episodeRequests = StreamController<EpisodeButtonRequest>.broadcast();
+
+  /// The episode buttons' labels (null: hidden); applied again to each new
+  /// iOS view.
+  String? _nextEpisodeLabel;
+  String? _episodesLabel;
+
   /// Set of platform view IDs that are using this controller
   final Set<int> _platformViewIds = <int>{};
 
@@ -1279,6 +1287,16 @@ class NativeVideoPlayerController {
     if (_castButtonVisible && _isIOSPlayback && _methodChannel != null) {
       unawaited(
         _methodChannel!.setCastButtonVisible(true, label: androidCastLabel),
+      );
+    }
+    if ((_nextEpisodeLabel != null || _episodesLabel != null) &&
+        _isIOSPlayback &&
+        _methodChannel != null) {
+      unawaited(
+        _methodChannel!.setEpisodeButtons(
+          next: _nextEpisodeLabel,
+          episodes: _episodesLabel,
+        ),
       );
     }
     if (_recapButtonVisible && _isIOSPlayback && _methodChannel != null) {
@@ -2444,6 +2462,7 @@ class NativeVideoPlayerController {
     await _androidPlaybackEvents.close();
     await _castRequests.close();
     await _recapRequests.close();
+    await _episodeRequests.close();
 
     // Stop the stalled-playback watchdogs.
     _cancelWatchdogs();

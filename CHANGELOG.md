@@ -1,3 +1,24 @@
+## 0.12.0
+
+- Episodes (EYF-559, from web player 0.14.0, EYF-557): on an episode
+  (`EYZFlowFilm(catalogueId)` with a storefront) the player finds the
+  series' episodes in the content API, or takes `episodes:`. A Next episode
+  button (on TV with the next episode's card while focused) and an Episodes
+  panel with season tabs, pictures, lengths, progress and the episode
+  playing marked; on phones both sit in the native controls (Media3's bottom
+  bar, under Cast and Recap on iOS), on Android TV and Tizen in the bottom
+  row, driven by the D-pad. The end screen's Up next is the next episode
+  when the app names none. A picked episode plays in place from the viewer's
+  saved position with its own offer, watch progress and season recap;
+  `onEpisodeChange` hears it first and can prevent it.
+  `loadEYZFlowSeriesEpisodes` is exported. Texts in en, de, fr and nl.
+- Season recap video (EYF-542): with recap video on, a season recap's slides
+  that name their episode (`&s=<stream id>`) play that episode's moment on a
+  second, muted native player (720p, licensed with the viewer's
+  authorization, no session, analytics, watch progress or royalties). The
+  still stays when it fails or shows no frame within 5 s. Android phones and
+  tablets; Android TV, Tizen and (until tried on a device) iOS keep stills.
+
 ## 0.11.0
 
 - `EYZFlowPlayer(preferredAudioLanguage:, preferredSubtitleLanguage:)`

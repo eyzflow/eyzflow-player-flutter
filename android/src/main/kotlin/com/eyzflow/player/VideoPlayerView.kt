@@ -264,6 +264,33 @@ class VideoPlayerView(
                 // EYZFlow patch: Recap, in the bottom bar beside the other
                 // buttons. Shown while Dart offers the recap; a tap only
                 // tells Dart, which opens it.
+                // EYZFlow patch: Next episode and Episodes (EYF-557). Shown
+                // while Dart offers them; a tap only tells Dart.
+                val nextEpisode = findViewById<ImageButton>(R.id.eyzflow_player_next_episode)
+                val episodes = findViewById<ImageButton>(R.id.eyzflow_player_episodes)
+                nextEpisode?.setOnClickListener {
+                    if (isDisposed) return@setOnClickListener
+                    controllerId?.let { id ->
+                        SharedPlayerManager.sendControllerEvent(id, "nextEpisodeRequested", emptyMap())
+                    }
+                }
+                episodes?.setOnClickListener {
+                    if (isDisposed) return@setOnClickListener
+                    controllerId?.let { id ->
+                        SharedPlayerManager.sendControllerEvent(id, "episodesRequested", emptyMap())
+                    }
+                }
+                controllerId?.let { id ->
+                    EYZFlowPlayerPlugin.registerEpisodeButtons(id) { nextLabel, episodesLabel ->
+                        post {
+                            nextEpisode?.visibility = if (nextLabel != null) View.VISIBLE else View.GONE
+                            if (nextLabel != null) nextEpisode?.contentDescription = nextLabel
+                            episodes?.visibility = if (episodesLabel != null) View.VISIBLE else View.GONE
+                            if (episodesLabel != null) episodes?.contentDescription = episodesLabel
+                        }
+                    }
+                }
+
                 findViewById<ImageButton>(R.id.eyzflow_player_recap)?.apply {
                     setOnClickListener {
                         if (isDisposed) return@setOnClickListener
@@ -805,6 +832,7 @@ class VideoPlayerView(
         controllerId?.let {
             EYZFlowPlayerPlugin.unregisterCastButton(it)
             EYZFlowPlayerPlugin.unregisterRecapButton(it)
+            EYZFlowPlayerPlugin.unregisterEpisodeButtons(it)
         }
 
         // Exit fullscreen if active

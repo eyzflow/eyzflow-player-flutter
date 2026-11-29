@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 
@@ -43,7 +44,9 @@ class _LoaderPageState extends State<LoaderPage> {
     text: const String.fromEnvironment('EYZFLOW_STREAM_ID'),
   );
   final _title = TextEditingController();
-  final _catalogueId = TextEditingController();
+  final _catalogueId = TextEditingController(
+    text: const String.fromEnvironment('EYZFLOW_CATALOGUE_ID'),
+  );
   final _bearer = TextEditingController(
     text: const String.fromEnvironment('EYZFLOW_DRM_AUTHORIZATION'),
   );
@@ -75,7 +78,9 @@ class _LoaderPageState extends State<LoaderPage> {
   final _recapUrl = TextEditingController(
     text: const String.fromEnvironment('EYZFLOW_RECAP_URL'),
   );
-  final _seasonRecapUrl = TextEditingController();
+  final _seasonRecapUrl = TextEditingController(
+    text: const String.fromEnvironment('EYZFLOW_SEASON_RECAP_URL'),
+  );
   final _lastWatchedDays = TextEditingController();
   bool _recapVideo = const bool.fromEnvironment('EYZFLOW_RECAP_VIDEO');
   bool _recapSound = false;
@@ -102,14 +107,14 @@ class _LoaderPageState extends State<LoaderPage> {
     super.initState();
     // Plays the prefilled stream at once: typing on a TV remote is slow.
     if (const bool.fromEnvironment('EYZFLOW_AUTOPLAY')) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _play());
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_play()));
     }
   }
 
   String? _orNull(TextEditingController c) =>
       c.text.trim().isEmpty ? null : c.text.trim();
 
-  void _play() {
+  Future<void> _play() async {
     final String? id = _orNull(_streamId);
     if (id == null) {
       ScaffoldMessenger.of(
@@ -128,6 +133,29 @@ class _LoaderPageState extends State<LoaderPage> {
         : EYZFlowEndpoints(api: apiOrigin);
     final upload = HttpBeatSender(endpoints: endpoints);
     _add('▶ $id (${_isFeature ? 'film' : 'trailer'})');
+    // An episode played with a test authorization (no viewer token, so no
+    // storefront for the player): the example finds the series itself and
+    // passes the episodes, as an app can. With a viewer token the player
+    // finds them on its own.
+    final String? storefront = _orNull(_storefrontId);
+    final String? catalogueId = _orNull(_catalogueId);
+    List<EYZFlowEpisode>? episodes;
+    if (_isFeature &&
+        !isViewerToken &&
+        storefront != null &&
+        catalogueId != null) {
+      final EYZFlowSeries? series = await loadEYZFlowSeriesEpisodes(
+        storefrontId: storefront,
+        catalogueId: catalogueId,
+        endpoints: endpoints,
+      );
+      _add(
+        'series: ${series?.title ?? 'none'}, '
+        '${series?.episodes.length ?? 0} episodes',
+      );
+      episodes = series?.episodes;
+      if (!mounted) return;
+    }
 
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -182,6 +210,9 @@ class _LoaderPageState extends State<LoaderPage> {
             '${recap.slides} slides)',
           ),
           onRecapClose: () => _add('recap closed'),
+          episodes: episodes,
+          onEpisodeChange: (change) =>
+              _add('episode ${change.source.name}: ${change.episode}'),
           onPlaybackEvent: (event) => _add(event.toString()),
           onLimitReached: (limit) => _add(
             'limit ${limit.code.wireName}: '

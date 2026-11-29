@@ -499,6 +499,65 @@ void main() {
     await tester.pump(const Duration(seconds: 31));
   });
 
+  testWidgets('the D-pad reaches Next episode and Episodes after the '
+      'transport; focus shows the next episode\'s card', (tester) async {
+    final bloc = _bloc(_FakePlayback());
+    bloc.add(
+      const PlayerControlsTracksLoaded(
+        audioTracks: <PlayerAudioTrack>[],
+        textTracks: <PlayerTextTrack>[],
+      ),
+    );
+    var next = 0;
+    var opened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlocProvider<PlayerControlsBloc>.value(
+            value: bloc,
+            child: PlayerControls(
+              title: 'Ballroom · S1 E3',
+              episodes: PlayerControlsEpisodes(
+                next: const PlayerControlsNextEpisode(
+                  badge: 'S1 E4',
+                  title: 'Episode 4',
+                  description: 'The ball.',
+                ),
+                onNext: () => next++,
+                onOpen: () => opened++,
+                nextLabel: 'Next episode',
+                episodesLabel: 'Episodes',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    AnimatedOpacity card() => tester.widget<AnimatedOpacity>(
+      find.byKey(const Key('player_controls_next_episode_card')),
+    );
+    expect(card().opacity, 0);
+    expect(find.text('S1 E4  Episode 4'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(focusedControl(), 'nextEpisode');
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(card().opacity, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pump();
+    expect(next, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(focusedControl(), 'episodes');
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pump();
+    expect(opened, 1);
+    await tester.pump(const Duration(seconds: 31));
+  });
+
   testWidgets('a single language still shows its button, alone on the row', (
     tester,
   ) async {

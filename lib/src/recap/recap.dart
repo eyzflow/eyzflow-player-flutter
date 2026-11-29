@@ -97,6 +97,7 @@ final class RecapSlide {
     required this.title,
     required this.body,
     this.imageUrl,
+    this.stream,
   });
 
   /// Seconds on the slideshow clock.
@@ -124,6 +125,11 @@ final class RecapSlide {
   final String title;
   final String body;
 
+  /// The stream [at] is a moment of, when it is another one (`&s=`): a season
+  /// recap's slide names its episode. Null for the recap's own stream, and
+  /// for a slide without a moment of its own.
+  final String? stream;
+
   /// How long the slide shows: its cue's length, else
   /// [recapFallbackSlideSeconds].
   double get seconds => end > start ? end - start : recapFallbackSlideSeconds;
@@ -138,6 +144,7 @@ final class RecapSlide {
     priority: priority,
     title: title,
     body: body,
+    stream: stream,
   );
 
   @override
@@ -151,7 +158,8 @@ final class RecapSlide {
       other.ownMoment == ownMoment &&
       other.priority == priority &&
       other.title == title &&
-      other.body == body;
+      other.body == body &&
+      other.stream == stream;
 
   @override
   int get hashCode => Object.hash(
@@ -164,11 +172,12 @@ final class RecapSlide {
     priority,
     title,
     body,
+    stream,
   );
 
   @override
   String toString() =>
-      'RecapSlide($start-$end, $image, at: $at${ownMoment ? '' : ' (inherited)'}, p: $priority, $title)';
+      'RecapSlide($start-$end, $image, at: $at${ownMoment ? '' : ' (inherited)'}, p: $priority${stream == null ? '' : ', s: $stream'}, $title)';
 }
 
 /// Seconds a slide shows when its cue has no usable length.
@@ -228,22 +237,31 @@ double parseRecapTimestamp(String value) {
       (ms == null ? 0 : int.parse(ms.padRight(3, '0')) / 1000);
 }
 
-/// The image path, its `#t` film time and its `&p` priority (each null
-/// without one). `#t=754` and `#t=754,760` both give 754; `p` counts only as
-/// 1, 2 or 3.
-({String image, double? at, int? priority}) splitRecapImageRef(String ref) {
+/// The image path, its `#t` film time, its `&p` priority and its `&s` stream
+/// (each null without one). `#t=754` and `#t=754,760` both give 754; `p`
+/// counts only as 1, 2 or 3; `s` only as a stream id (a UUID, lower-cased).
+({String image, double? at, int? priority, String? stream}) splitRecapImageRef(
+  String ref,
+) {
   final int hash = ref.indexOf('#');
-  if (hash < 0) return (image: ref, at: null, priority: null);
+  if (hash < 0) return (image: ref, at: null, priority: null, stream: null);
   final String image = ref.substring(0, hash);
   final String fragment = ref.substring(hash + 1);
   final RegExpMatch? p = RegExp(
     r'(?:^|&)p=([1-3])(?:&|$)',
   ).firstMatch(fragment);
   final int? priority = p == null ? null : int.parse(p.group(1)!);
+  final RegExpMatch? s = RegExp(
+    r'(?:^|&)s=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:&|$)',
+    caseSensitive: false,
+  ).firstMatch(fragment);
+  final String? stream = s?.group(1)!.toLowerCase();
   final RegExpMatch? t = RegExp(
     r'(?:^|&)t=(?:npt:)?([^,&]+)',
   ).firstMatch(fragment);
-  if (t == null) return (image: image, at: null, priority: priority);
+  if (t == null) {
+    return (image: image, at: null, priority: priority, stream: stream);
+  }
   final String raw = t.group(1)!;
   final double at = raw.contains(':')
       ? parseRecapTimestamp(raw)
@@ -252,6 +270,7 @@ double parseRecapTimestamp(String value) {
     image: image,
     at: at.isFinite && at >= 0 ? at : null,
     priority: priority,
+    stream: stream,
   );
 }
 
@@ -325,6 +344,9 @@ RecapDocument parseRecapVtt(String text) {
         priority: ref.priority,
         title: payload.length > 1 ? payload[1] : '',
         body: payload.skip(2).where((String l) => l.isNotEmpty).join('\n'),
+        // No moment of its own: no stream either (it would play the slide
+        // before's moment in another episode).
+        stream: at != null ? ref.stream : null,
       ),
     );
   }

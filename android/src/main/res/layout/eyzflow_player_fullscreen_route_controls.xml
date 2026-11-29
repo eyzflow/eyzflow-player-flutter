@@ -99,6 +99,18 @@
       <ImageButton android:id="@id/exo_repeat_toggle"
           style="@style/ExoStyledControls.Button.Bottom.RepeatToggle"/>
 
+      <!-- EYZFlow patch: Next episode and Episodes, shown on an episode
+           of a series the app or player knows (EYF-557). -->
+      <ImageButton android:id="@+id/eyzflow_player_next_episode"
+          style="@style/ExoStyledControls.Button.Bottom"
+          android:src="@drawable/eyzflow_player_next_episode"
+          android:visibility="gone"/>
+
+      <ImageButton android:id="@+id/eyzflow_player_episodes"
+          style="@style/ExoStyledControls.Button.Bottom"
+          android:src="@drawable/eyzflow_player_episodes"
+          android:visibility="gone"/>
+
       <!-- EYZFlow patch: Recap, shown while the app offers the recap. -->
       <ImageButton android:id="@+id/eyzflow_player_recap"
           style="@style/ExoStyledControls.Button.Bottom"

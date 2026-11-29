@@ -249,16 +249,45 @@ RecapVideoMoment? recapVideoMoment(
   return (from: slide.at, until: until);
 }
 
-/// Whether this recap may play moments of the film: asked for, about this
-/// film (a season recap's moments are other episodes'), not with ads (an ad
-/// SDK watching the playhead could start a break), and not when the viewer
-/// asked for reduced motion.
+/// Whether this recap may play moments: asked for, not with ads (an ad SDK
+/// watching the playhead could start a break), and not when the viewer asked
+/// for reduced motion. A season recap plays only when its slides name the
+/// episodes their moments are in ([episodeMoments], EYF-542) and the player
+/// can play them on a second player; older season recaps keep their stills.
 bool recapPlaysVideo({
   required RecapMedia media,
   required bool season,
+  bool episodeMoments = false,
   required bool ads,
   required bool reducedMotion,
-}) => media == RecapMedia.video && !season && !ads && !reducedMotion;
+}) {
+  if (season && !episodeMoments) return false;
+  return media == RecapMedia.video && !ads && !reducedMotion;
+}
+
+/// Whether a season recap's slides name the episodes their moments are in,
+/// so they can be played (`&s=` with `#t`).
+bool recapHasEpisodeMoments(Iterable<RecapSlide> slides) =>
+    slides.any((RecapSlide s) => s.ownMoment && s.stream != null);
+
+/// A season recap slide's moment in the earlier episode it names.
+typedef RecapEpisodeMoment = ({double from, double until, String stream});
+
+/// The part of an earlier episode a season recap's slide plays: its moment
+/// in that episode, for as long as the slide shows and a second more. The
+/// viewer's position does not limit it (it is another episode, already
+/// watched). Null keeps the still: no episode named, or no moment of its own.
+RecapEpisodeMoment? episodeMoment(RecapSlide slide, double slideSeconds) {
+  final String? stream = slide.stream;
+  if (stream == null) return null;
+  final RecapVideoMoment? moment = recapVideoMoment(
+    slide,
+    slideSeconds,
+    double.infinity,
+  );
+  if (moment == null) return null;
+  return (from: moment.from, until: moment.until, stream: stream);
+}
 
 /// The recap's video is about two thirds of the player wide: 720p is plenty,
 /// and makes every seek lighter.

@@ -19,6 +19,9 @@ import '../bloc/player_controls_bloc.dart';
 import '../bloc/videoplayer_feature_bloc.dart';
 import '../end_screen/end_screen.dart' show PlayerOverlayControls;
 import '../end_screen/end_screen_view.dart';
+import '../episodes/episodes.dart';
+import '../episodes/episodes_panel.dart';
+import '../episodes/episodes_scope.dart';
 import '../recap/recap_controller.dart';
 import '../recap/recap_moments.dart';
 import '../recap/recap_rules.dart';
@@ -33,6 +36,7 @@ import 'player_chrome.dart';
 import 'player_controls.dart';
 import 'player_log.dart';
 import 'player_options.dart';
+import 'recap_episode_player.dart';
 import 'player_policy.dart';
 import 'skip_signal_button.dart';
 import 'system_drm_config.dart';
@@ -136,6 +140,13 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   StreamSubscription<bool>? _pipEvents;
   StreamSubscription<Duration>? _castRequests;
   StreamSubscription<void>? _recapRequests;
+  StreamSubscription<EpisodeButtonRequest>? _episodeRequests;
+
+  /// The series' episodes around the one playing (EYF-557); null on a film.
+  EpisodesScopeData? _episodes;
+
+  /// The Episodes panel is open.
+  bool _episodesOpen = false;
 
   /// Ads for the current session, when the config has an ad tag.
   AdBreakScheduler? _ads;
@@ -188,6 +199,45 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     },
   );
 
+  /// A season recap's moments from the episodes it names, on a second
+  /// player (phones and tablets; TVs show stills).
+  late final RecapEpisodePlayer _recapEpisodes = RecapEpisodePlayer(
+    drmConfigFor: _episodeDrmConfig,
+    newId: () => _nextSystemPlayerId++,
+  )..addListener(_onRecapEpisodesChanged);
+
+  void _onRecapEpisodesChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// An episode's licence, asked with the film's access token (the viewer's
+  /// authorization and the player's parameters) at that episode's licence
+  /// servers. Clear for a trailer.
+  Map<String, dynamic>? _episodeDrmConfig(String streamId) {
+    final String? header = switch (widget.target) {
+      VideoplayerSourceTarget(:final source) => source.drmAccessHeader,
+      VideoplayerTrailerTarget() => null,
+    };
+    if (header == null) return null;
+    return systemDrmConfigForTarget(
+      VideoplayerSourceTarget(
+        EYZFlowSource(
+          id: streamId,
+          title: '',
+          drmAccessHeader: header,
+          sourceType: EYZFlowFilm(streamId),
+        ),
+      ),
+      isIOS: defaultTargetPlatform == TargetPlatform.iOS,
+    );
+  }
+
+  /// Where the film's surface stays while a season recap plays its episodes'
+  /// moments on the second player: out of sight.
+  static final ValueNotifier<Rect?> _filmAway = ValueNotifier<Rect?>(
+    const Rect.fromLTWH(-20000, 0, 1280, 720),
+  );
+
   /// The TV's Recap button over the video, focusable while the controls are
   /// hidden.
   final FocusNode _recapOfferNode = FocusNode(debugLabel: 'recap.offer');
@@ -209,6 +259,94 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     super.didChangeDependencies();
     _chromeCover = PlayerChromeCover.maybeOf(context);
     _recap.scope = RecapScope.maybeOf(context);
+    final EpisodesScopeData? episodes = EpisodesScope.maybeOf(context);
+    if (episodes != _episodes) {
+      _episodes = episodes;
+      if (_episodesOpen && !(episodes?.hasPanel ?? false)) {
+        _episodesOpen = false;
+        _coverChrome();
+      }
+      _syncEpisodeButtons();
+    }
+  }
+
+  /// Opens the Episodes panel over the film, which plays on. Not over the
+  /// recap, the end screen or an ad.
+  void _openEpisodes() {
+    if (!mounted ||
+        _episodesOpen ||
+        !(_episodes?.hasPanel ?? false) ||
+        _recap.isOpen ||
+        _overlay.active ||
+        (_ads?.inBreak ?? false)) {
+      return;
+    }
+    final NativeVideoPlayerController? native = _nativeController;
+    // AVKit's and Android's native full screen cover everything Flutter
+    // draws, and the native controls would sit over the panel.
+    if (native != null && native.isFullScreen) {
+      unawaited(native.exitFullScreen());
+    }
+    if (!widget.useSharedOverlay) {
+      unawaited(native?.setShowNativeControls(false));
+    }
+    setState(() => _episodesOpen = true);
+    _coverChrome();
+    _syncCastButton();
+  }
+
+  void _closeEpisodes() {
+    if (!mounted || !_episodesOpen) return;
+    setState(() => _episodesOpen = false);
+    if (!widget.useSharedOverlay && !_recap.isOpen) {
+      unawaited(_nativeController?.setShowNativeControls(true));
+    }
+    _coverChrome();
+    _syncCastButton();
+  }
+
+  /// The viewer picked an episode in the panel.
+  void _pickEpisode(EYZFlowEpisode episode) {
+    final EpisodesScopeData? episodes = _episodes;
+    _closeEpisodes();
+    episodes?.onPlay(episode, EYZFlowEpisodeSource.panel);
+  }
+
+  /// The view's shared Close button steps aside while the recap or the
+  /// Episodes panel covers the screen. Not during a build.
+  void _coverChrome() {
+    final ValueNotifier<bool>? cover = _chromeCover;
+    final bool covered = _recap.isOpen || _episodesOpen;
+    scheduleMicrotask(() {
+      try {
+        cover?.value = covered;
+      } on FlutterError {
+        // The view went away with the player.
+      }
+    });
+  }
+
+  /// The Next episode and Episodes buttons in the native controls (phones
+  /// and tablets): away while the recap, the panel, the end screen or the
+  /// app's overlay is up.
+  void _syncEpisodeButtons() {
+    if (widget.useSharedOverlay) return;
+    final NativeVideoPlayerController? native = _nativeController;
+    final EpisodesScopeData? episodes = _episodes;
+    if (native == null) return;
+    final bool shown =
+        episodes != null &&
+        !_recap.isOpen &&
+        !_episodesOpen &&
+        !_overlay.active &&
+        !(_ads?.inBreak ?? false);
+    final labels = episodes?.labels;
+    unawaited(
+      native.setEpisodeButtons(
+        next: shown && episodes.next != null ? labels!.nextEpisode : null,
+        episodes: shown && episodes.hasPanel ? labels!.episodes : null,
+      ),
+    );
   }
 
   /// Holds playback reporting for the recap's moments, or lets it go. The
@@ -309,10 +447,10 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
       _recapShow = RecapShow(session: session, sound: session.sound);
     }
     _syncRecapButton();
+    // The recap takes over from the Episodes panel.
+    if (_recap.isOpen) _episodesOpen = false;
     // Not during a build: the view rebuilds its Close button on it.
-    final ValueNotifier<bool>? cover = _chromeCover;
-    final bool open = _recap.isOpen;
-    scheduleMicrotask(() => cover?.value = open);
+    _coverChrome();
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
       SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -418,6 +556,8 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     unawaited(_pipEvents?.cancel());
     unawaited(_castRequests?.cancel());
     unawaited(_recapRequests?.cancel());
+    unawaited(_episodeRequests?.cancel());
+    _episodeRequests = null;
     _androidEvents = null;
     _pipEvents = null;
     _castRequests = null;
@@ -741,11 +881,13 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   bool get _castButtonShown =>
       widget._showsCast &&
       !_recap.isOpen &&
+      !_episodesOpen &&
       !(defaultTargetPlatform == TargetPlatform.iOS &&
           ((_ads?.inBreak ?? false) || _overlay.active));
 
   void _syncCastButton() {
     unawaited(_nativeController?.setCastButtonVisible(_castButtonShown));
+    _syncEpisodeButtons();
   }
 
   /// The notice before a mid-roll, from the latest position report. Hidden
@@ -883,6 +1025,16 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
       final RecapOffer? offer = _recap.offer;
       if (offer != null) unawaited(_recap.open(offer.kind));
     });
+    _episodeRequests = nativeController.episodeRequests.listen((request) {
+      if (!mounted || !identical(_nativeController, nativeController)) return;
+      switch (request) {
+        case EpisodeButtonRequest.next:
+          _episodes?.playNext();
+        case EpisodeButtonRequest.episodes:
+          _openEpisodes();
+      }
+    });
+    _syncEpisodeButtons();
     _pipEvents = nativeController.isPipEnabledStream.listen((enabled) {
       if (!mounted || !identical(_nativeController, nativeController)) return;
       context.read<VideoplayerFeatureBloc>().add(
@@ -953,6 +1105,8 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     });
     _recap.removeListener(_onRecapChanged);
     _recap.dispose();
+    _recapEpisodes.removeListener(_onRecapEpisodesChanged);
+    _recapEpisodes.dispose();
     _recapShow?.dispose();
     _recapShow = null;
     _recapOfferNode.dispose();
@@ -1006,14 +1160,18 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     // shrink the surface into a corner. Always present, so the platform view
     // keeps its place in the tree.
     final RecapShow? show = _recapShow;
+    final bool episodeMoments = show != null && show.session.episodes;
     final Widget layered = PlayerOverlayLayer(
       surface: surface,
       // Recap with video: the backdrop under the surface, which lies on the
-      // front photo.
+      // front photo. A season recap's episode moments play on the second
+      // player there instead, and the film stays out of sight.
       below: show != null && show.session.video
-          ? RecapBackdrop(show: show, theme: widget.options.controlsTheme)
+          ? episodeMoments
+                ? _episodeMomentsLayer(show)
+                : RecapBackdrop(show: show, theme: widget.options.controlsTheme)
           : null,
-      surfaceRect: show?.surfaceRect,
+      surfaceRect: episodeMoments ? _filmAway : show?.surfaceRect,
       signal: _signals,
       facts: _facts,
       inAdBreak: inAdBreak,
@@ -1055,7 +1213,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
             key: ValueKey<RecapShow>(show),
             show: show,
             onClose: () => unawaited(_recap.close()),
-            moments: show.session.video ? _recapMoments : null,
+            moments: _recap.sessionMoments,
             theme: widget.options.controlsTheme,
             remote: widget.useSharedOverlay,
             viewerPosition: _recap.viewerPosition,
@@ -1065,6 +1223,20 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     final Widget? recapButton =
         offer != null && offer.button && show == null && !inAdBreak
         ? _recapOfferButton(offer)
+        : null;
+    final EpisodesScopeData? episodes = _episodes;
+    final Widget? episodesPanel =
+        _episodesOpen && episodes != null && show == null && !inAdBreak
+        ? EpisodesPanel(
+            episodes: episodes.episodes,
+            current: episodes.current,
+            seriesTitle: episodes.seriesTitle,
+            language: episodes.language,
+            theme: widget.options.controlsTheme,
+            remote: widget.useSharedOverlay,
+            onSelect: _pickEpisode,
+            onClose: _closeEpisodes,
+          )
         : null;
 
     if (!widget.useSharedOverlay) {
@@ -1085,6 +1257,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
           ?recapButton,
           ?adLayer,
           ?countdown,
+          ?episodesPanel,
           ?slideshow,
         ],
       );
@@ -1110,7 +1283,44 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
           ),
         ?countdown,
         ?adLayer,
+        ?episodesPanel,
         ?slideshow,
+      ],
+    );
+  }
+
+  /// The recap's backdrop with the second player's view on the front photo
+  /// (out of sight between moments), for a season recap's episode moments.
+  Widget _episodeMomentsLayer(RecapShow show) {
+    final NativeVideoPlayerController? second = _recapEpisodes.controller;
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        RecapBackdrop(show: show, theme: widget.options.controlsTheme),
+        if (second != null)
+          ValueListenableBuilder<Rect?>(
+            valueListenable: show.surfaceRect,
+            builder: (BuildContext context, Rect? rect, Widget? view) {
+              final Rect at = rect ?? const Rect.fromLTWH(-20000, 0, 1280, 720);
+              return Stack(
+                children: <Widget>[
+                  Positioned.fromRect(
+                    rect: at,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(
+                        widget.options.controlsTheme.radius * 0.5,
+                      ),
+                      child: view,
+                    ),
+                  ),
+                ],
+              );
+            },
+            child: NativeVideoPlayer(
+              key: ValueKey<String>('eyzflow-recap-episode-${second.id}'),
+              controller: second,
+            ),
+          ),
       ],
     );
   }
@@ -1159,7 +1369,8 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
         skipButton: widget.options.skipButtons && !_overlay.active,
         skipButtonTypes: widget.options.skipButtonTypes,
         recap: _tvRecapEntry(),
-        suspended: _recap.isOpen,
+        episodes: tvEpisodesEntry(_episodes, onOpen: _openEpisodes),
+        suspended: _recap.isOpen || _episodesOpen,
       ),
     );
   }
@@ -1300,6 +1511,18 @@ final class _SystemRecapHost implements RecapPlaybackHost {
   @override
   RecapMomentPlayer? get moments =>
       _player._playback == null ? null : _player._recapMoments;
+
+  /// Android phones and tablets only. TVs (Android TV) often have a single
+  /// secure decoder, held by the paused film, so a season recap keeps its
+  /// stills there; iOS keeps them too until a second AVPlayer with FairPlay
+  /// has been tried on a device.
+  @override
+  RecapMomentPlayer? get episodeMoments =>
+      _player.widget.useSharedOverlay ||
+          _player._playback == null ||
+          defaultTargetPlatform != TargetPlatform.android
+      ? null
+      : _player._recapEpisodes;
 }
 
 /// What [SystemVideoPlayer] gives an ads driver: the tag, and the content

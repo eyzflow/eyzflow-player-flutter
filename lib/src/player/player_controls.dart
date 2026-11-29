@@ -107,6 +107,8 @@ final class _ControlNodes {
   final FocusNode subtitles = FocusNode(debugLabel: 'controls.subtitles');
   final FocusNode progress = FocusNode(debugLabel: 'controls.progress');
   final FocusNode recap = FocusNode(debugLabel: 'controls.recap');
+  final FocusNode nextEpisode = FocusNode(debugLabel: 'controls.nextEpisode');
+  final FocusNode episodes = FocusNode(debugLabel: 'controls.episodes');
 
   /// The skip button, focusable only while the overlay is hidden. Not in a
   /// row: the D-pad never walks onto it.
@@ -124,6 +126,8 @@ final class _ControlNodes {
     subtitles,
     progress,
     recap,
+    nextEpisode,
+    episodes,
   ];
 
   /// The rows as they currently stand on screen, top to bottom: the back
@@ -138,6 +142,8 @@ final class _ControlNodes {
     required bool hasAudio,
     required bool hasSubtitles,
     bool hasRecap = false,
+    bool hasNextEpisode = false,
+    bool hasEpisodes = false,
   }) => <List<FocusNode>>[
     <FocusNode>[back],
     <FocusNode>[progress],
@@ -145,6 +151,8 @@ final class _ControlNodes {
       skipBack,
       playPause,
       skipForward,
+      if (hasNextEpisode) nextEpisode,
+      if (hasEpisodes) episodes,
       if (hasAudio) audio,
       if (hasSubtitles) subtitles,
       if (hasRecap) recap,
@@ -202,6 +210,78 @@ final class PlayerControlsRecap {
   int get hashCode => Object.hash(label, tooltip, button, prominent);
 }
 
+/// The episode controls in the TV bottom row (EYF-557): Next episode, which
+/// shows the next episode's card while it has focus, and Episodes, which
+/// opens the panel.
+@immutable
+final class PlayerControlsEpisodes {
+  const PlayerControlsEpisodes({
+    this.next,
+    this.onNext,
+    this.onOpen,
+    required this.nextLabel,
+    required this.episodesLabel,
+  });
+
+  /// The next episode's card; null without one (no Next episode button).
+  final PlayerControlsNextEpisode? next;
+  final VoidCallback? onNext;
+
+  /// Opens the Episodes panel; null shows no Episodes button.
+  final VoidCallback? onOpen;
+  final String nextLabel;
+  final String episodesLabel;
+
+  bool get hasNext => next != null && onNext != null;
+  bool get hasPanel => onOpen != null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlayerControlsEpisodes &&
+      other.next == next &&
+      (other.onNext == null) == (onNext == null) &&
+      (other.onOpen == null) == (onOpen == null) &&
+      other.nextLabel == nextLabel &&
+      other.episodesLabel == episodesLabel;
+
+  @override
+  int get hashCode => Object.hash(
+    next,
+    onNext == null,
+    onOpen == null,
+    nextLabel,
+    episodesLabel,
+  );
+}
+
+/// What the Next episode card shows.
+@immutable
+final class PlayerControlsNextEpisode {
+  const PlayerControlsNextEpisode({
+    required this.badge,
+    required this.title,
+    this.image,
+    this.description,
+  });
+
+  /// "S1 E4".
+  final String badge;
+  final String title;
+  final Uri? image;
+  final String? description;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlayerControlsNextEpisode &&
+      other.badge == badge &&
+      other.title == title &&
+      other.image == image &&
+      other.description == description;
+
+  @override
+  int get hashCode => Object.hash(badge, title, image, description);
+}
+
 /// The TV player controls overlay: an auto-hiding transport, a scrubbable
 /// progress bar, and audio/subtitle pickers, all driven by
 /// [PlayerControlsBloc] and the TV remote (Samsung on Tizen, Android TV
@@ -221,11 +301,15 @@ class PlayerControls extends StatefulWidget {
     this.skipButtonTypes = const PlayerSkipButtonTypes(),
     this.captionsBuilder,
     this.recap,
+    this.episodes,
     this.suspended = false,
   });
 
   /// The recap offered now; null offers none.
   final PlayerControlsRecap? recap;
+
+  /// Next episode and Episodes; null on a film.
+  final PlayerControlsEpisodes? episodes;
 
   /// Something over the controls owns the remote (the recap): no key, no
   /// Back, no focus.
@@ -352,6 +436,11 @@ class _PlayerControlsState extends State<PlayerControls> {
     if (oldWidget.recap != null &&
         widget.recap == null &&
         _nodes.recap.hasFocus) {
+      _focusPlayPause();
+    }
+    // So does an episode button.
+    if ((!(widget.episodes?.hasNext ?? false) && _nodes.nextEpisode.hasFocus) ||
+        (!(widget.episodes?.hasPanel ?? false) && _nodes.episodes.hasFocus)) {
       _focusPlayPause();
     }
   }
@@ -513,6 +602,8 @@ class _PlayerControlsState extends State<PlayerControls> {
       hasAudio: _namedAudioTracks(state.audioTracks).isNotEmpty,
       hasSubtitles: _namedTextTracks(state.textTracks).isNotEmpty,
       hasRecap: widget.recap != null,
+      hasNextEpisode: widget.episodes?.hasNext ?? false,
+      hasEpisodes: widget.episodes?.hasPanel ?? false,
     );
 
     if (key == LogicalKeyboardKey.arrowUp) {
@@ -662,6 +753,7 @@ class _PlayerControlsState extends State<PlayerControls> {
                           thumbnails: _thumbnails,
                           onBottomBarHeight: _onBottomBarHeight,
                           recap: widget.recap,
+                          episodes: widget.episodes,
                         ),
                       ),
                     ),
@@ -985,6 +1077,7 @@ class _ControlsScaffold extends StatelessWidget {
     required this.onBottomBarHeight,
     this.thumbnails,
     this.recap,
+    this.episodes,
   });
 
   final String title;
@@ -993,6 +1086,7 @@ class _ControlsScaffold extends StatelessWidget {
   final ThumbnailImages? thumbnails;
   final ValueChanged<double> onBottomBarHeight;
   final PlayerControlsRecap? recap;
+  final PlayerControlsEpisodes? episodes;
 
   @override
   Widget build(BuildContext context) {
@@ -1023,6 +1117,7 @@ class _ControlsScaffold extends StatelessWidget {
               nodes: nodes,
               thumbnails: thumbnails,
               recap: recap,
+              episodes: episodes,
             ),
           ),
         ],
@@ -1168,11 +1263,17 @@ class _Transport extends StatelessWidget {
 }
 
 class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.nodes, this.thumbnails, this.recap});
+  const _BottomBar({
+    required this.nodes,
+    this.thumbnails,
+    this.recap,
+    this.episodes,
+  });
 
   final _ControlNodes nodes;
   final ThumbnailImages? thumbnails;
   final PlayerControlsRecap? recap;
+  final PlayerControlsEpisodes? episodes;
 
   @override
   Widget build(BuildContext context) {
@@ -1203,7 +1304,10 @@ class _BottomBar extends StatelessWidget {
           final Duration remaining = state.duration > state.position
               ? state.duration - state.position
               : Duration.zero;
-          return Column(
+          final PlayerControlsEpisodes? series = episodes;
+          final bool hasNext = series?.hasNext ?? false;
+          final bool hasPanel = series?.hasPanel ?? false;
+          final Widget bar = Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               _ProgressSlider(
@@ -1262,6 +1366,29 @@ class _BottomBar extends StatelessWidget {
                   children: <Widget>[
                     _Transport(nodes: nodes),
                     const Spacer(),
+                    if (hasNext)
+                      _FocusIconButton(
+                        key: const Key('player_controls_next_episode'),
+                        focusNode: nodes.nextEpisode,
+                        icon: Icons.skip_next_rounded,
+                        semanticLabel:
+                            '${series!.nextLabel}: ${series.next!.badge} ${series.next!.title}'
+                                .trim(),
+                        onPressed: series.onNext!,
+                        onFocused: () => _focusMoved(bloc),
+                      ),
+                    if (hasNext && hasPanel) const SizedBox(width: 12),
+                    if (hasPanel)
+                      _FocusIconButton(
+                        key: const Key('player_controls_episodes'),
+                        focusNode: nodes.episodes,
+                        icon: Icons.video_library_outlined,
+                        semanticLabel: series!.episodesLabel,
+                        onPressed: series.onOpen!,
+                        onFocused: () => _focusMoved(bloc),
+                      ),
+                    if ((hasNext || hasPanel) && (hasAudio || hasSubtitles))
+                      const SizedBox(width: 12),
                     if (hasAudio)
                       _FocusIconButton(
                         key: const Key('player_controls_audio'),
@@ -1303,8 +1430,141 @@ class _BottomBar extends StatelessWidget {
               ),
             ],
           );
+          if (!hasNext) return bar;
+          // The next episode's card, over the bar while Next episode has
+          // focus.
+          return Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              bar,
+              Positioned(
+                right: _ProgressSlider.inset,
+                bottom: 0,
+                child: _NextEpisodeCard(
+                  focusNode: nodes.nextEpisode,
+                  label: series!.nextLabel,
+                  next: series.next!,
+                ),
+              ),
+            ],
+          );
         },
       ),
+    );
+  }
+}
+
+/// The next episode's card, shown above the bottom row while Next episode
+/// has the remote's focus: "Next episode", its picture, "S1 E4" and title,
+/// and a line of its story.
+class _NextEpisodeCard extends StatelessWidget {
+  const _NextEpisodeCard({
+    required this.focusNode,
+    required this.label,
+    required this.next,
+  });
+
+  final FocusNode focusNode;
+  final String label;
+  final PlayerControlsNextEpisode next;
+
+  static const double width = 360;
+
+  @override
+  Widget build(BuildContext context) {
+    final PlayerControlsTheme theme = _ThemeScope.of(context);
+    return ListenableBuilder(
+      listenable: focusNode,
+      builder: (BuildContext context, _) {
+        final bool shown = focusNode.hasFocus;
+        return IgnorePointer(
+          child: AnimatedOpacity(
+            key: const Key('player_controls_next_episode_card'),
+            opacity: shown ? 1 : 0,
+            duration: const Duration(milliseconds: 160),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 84),
+              child: Container(
+                width: width,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.panelColor.withValues(alpha: 0.95),
+                  borderRadius: BorderRadius.circular(theme.radius * 0.6),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      label,
+                      style: TextStyle(
+                        color: theme.textColor.withValues(alpha: 0.7),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        if (next.image case final Uri image)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 10),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(
+                                theme.radius * 0.4,
+                              ),
+                              child: SizedBox(
+                                width: 128,
+                                height: 72,
+                                child: Image.network(
+                                  image.toString(),
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const ColoredBox(
+                                    color: Color(0xFF222222),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                '${next.badge}  ${next.title}'.trim(),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: theme.textColor,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (next.description case final String text)
+                                Text(
+                                  text,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: theme.textColor.withValues(
+                                      alpha: 0.75,
+                                    ),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

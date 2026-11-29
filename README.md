@@ -336,6 +336,64 @@ config's theme styles it. On TV it takes the remote's focus. For a layout of
 your own, `overlayBuilder` is asked at each signal and after the end, and
 wins when it returns a widget. See [doc/player.md](doc/player.md#end-screen-and-overlays).
 
+## Episodes
+
+On an episode, the player lets the viewer move through the series (EYF-557):
+
+- **Next episode:** a button among the control bar's buttons (Media3's bottom
+  bar on Android, under Cast and Recap on iOS, the TV bottom row). On TV,
+  focusing it shows the next episode's card: "S1 E4", its title, picture and
+  a line of its story.
+- **Episodes:** a button that opens a panel over the right of the player
+  while the film plays on: the seasons as tabs, each episode with its
+  picture, number, length, the viewer's progress and its story, the one
+  playing marked "Now playing". Tap an episode to play it; the close button,
+  a tap beside it or Back closes it. On a TV remote, focus starts on the
+  episode playing, Up and Down move through the list (Up from the first
+  reaches the season tabs and the close button), Left and Right switch
+  seasons on the tabs, OK plays, Back (Android TV) or Return (Tizen) closes.
+- **Up next:** at the closing credits, the end screen offers the next episode
+  with its countdown when the app passes no `endScreen.nextUp` (the end
+  screen's other settings and the config apply). The last episode has none.
+- **Where the episodes come from:** on a film (`EYZFlowFilm(catalogueId)`,
+  the episode's catalogue entry) with a storefront (`storefrontId`, or the
+  config's `drm.parameters.storefront_id`), the player reads the episode's
+  series from the content API (`catalogues/:id`), then all its episodes
+  (`catalogues/:series/hierarchy?content_type=3`): each one's full film,
+  picture, text in `preferredSubtitleLanguage` / `preferredAudioLanguage` /
+  `language`, length, and with the viewer's `drmAuthorization` their watch
+  progress (a token the storefront does not know is dropped and the list
+  read without it). Titles like "Ballroom - S01E03" lose the series title
+  and the code, so the player shows "S1 E3" and "Episode 3". Or pass
+  `episodes:` yourself (`loadEYZFlowSeriesEpisodes` builds the list the same
+  way); `showEpisodes: false` turns it all off. A trailer, a film, or a
+  player without a storefront shows nothing.
+- **Switching:** the picked episode plays in place, from the viewer's saved
+  position (from the start when finished, barely started or in its last
+  30 s), as if the app had passed its stream, catalogue entry and offer:
+  watch progress and royalties go to it, and its season recap ("Previously")
+  is offered. `onEpisodeChange` hears it first with its `source` (`next`,
+  `panel`, `upNext`): update your route there, or call `preventDefault()`
+  and handle it yourself (e.g. an episode the viewer still has to buy). When
+  you then pass another `streamId`, yours wins.
+- Texts in en, de, fr and nl.
+
+```dart
+EYZFlowPlayer(
+  streamId: episode.streamId,
+  title: episode.title,
+  sourceType: EYZFlowFilm(episode.catalogueId),
+  storefrontId: storefrontId,
+  drmAuthorization: 'Bearer $accessToken',
+  onEpisodeChange: (change) {
+    if (!viewerOwns(change.episode)) {
+      change.preventDefault();
+      router.showOffer(change.episode.catalogueId);
+    }
+  },
+)
+```
+
 ## Recap
 
 A recap catches the viewer up on the film so far: a slideshow of stills, each
@@ -414,8 +472,7 @@ EYZFlowPlayer(
   viewer's own audio comes back when the recap closes. While a
   moment plays nothing counts as watching: no watch progress, beats,
   royalty seconds, signals, `onPlaybackEvent` or ad breaks. Stills stay for a
-  season recap, a slide without its own `#t`, a stream with ads, reduced
-  motion and Tizen. The next moment is not preloaded: Media3 and AVPlayer
+  slide without its own `#t`, a stream with ads, reduced motion and Tizen. The next moment is not preloaded: Media3 and AVPlayer
   buffer only around the playhead and keep no cache another request could
   warm, so the still covers the seek.
   - **Sound:** off unless `recapSound` (or `features.recapSound`) says
@@ -424,6 +481,20 @@ EYZFlowPlayer(
     in the recap's header toggles it; the viewer's choice is kept on the
     device (`SharedPreferences`, `eyzflow-recap-sound`) and wins over the
     default.
+  - **Season recap (Android phones and tablets):** a season recap's
+    slide that names its episode (`#t=252.5&s=<stream id>`, written by the
+    backend since EYF-542) plays that episode's moment on its photo, from a
+    second, muted native player that loads the episode's stream: its licence
+    is asked with the film's DRM access token (the viewer's authorization) at
+    that episode's licence servers, at most 720p, with no playback session,
+    analytics, watch progress or royalties. The film stays paused at the
+    viewer's position. A slide whose episode does not play (no licence for
+    this viewer, an error, no frame within 5 s) keeps its still and the recap
+    goes on. Android TV and Tizen keep stills: TVs often have one secure
+    decoder, which the paused film holds, and AVPlay has one video plane.
+    iOS keeps stills too until a second AVPlayer with FairPlay has been
+    tried on a device.
+    Season recaps written before EYF-542 name no episode and show stills.
 - **Language:** the viewer's remembered subtitle choice in the player, then
   `preferredSubtitleLanguage`, then `preferredAudioLanguage`, then the
   player's `language`, then the device's
@@ -435,7 +506,8 @@ EYZFlowPlayer(
 - **Format:** WebVTT whose cue times are the slideshow's clock. Line 1 of a
   cue is the image path relative to the VTT, with `#t=<seconds>` for the film
   moment (a slide without one goes with the slide before it) and optionally
-  `&p=<1-3>` for how much it matters; line 2 the title; the rest the text. It
+  `&p=<1-3>` for how much it matters and, in a season recap, `&s=<stream id>`
+  for the episode the moment is in; line 2 the title; the rest the text. It
   is read on its own and never given to the player, so subtitles are not
   affected.
 

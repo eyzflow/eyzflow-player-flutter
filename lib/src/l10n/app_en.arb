@@ -199,5 +199,48 @@
   "recapSoundOff": "Turn sound off",
   "@recapSoundOff": {
     "description": "Recap slideshow with video: turns the film's sound off."
+  },
+  "nextEpisode": "Next episode",
+  "@nextEpisode": {
+    "description": "Episodes: the button that plays the next episode, and the label over its card."
+  },
+  "episodes": "Episodes",
+  "@episodes": {
+    "description": "Episodes: the button that opens the list of the series' episodes, and the panel's heading."
+  },
+  "episodesSeason": "Season {number}",
+  "@episodesSeason": {
+    "description": "Episodes panel: a season tab.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "episodesEpisode": "Episode {number}",
+  "@episodesEpisode": {
+    "description": "Episodes: an episode's title when it has none of its own.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "episodesNowPlaying": "Now playing",
+  "@episodesNowPlaying": {
+    "description": "Episodes panel: marks the episode playing."
+  },
+  "episodesMinutes": "{minutes} min",
+  "@episodesMinutes": {
+    "description": "Episodes panel: an episode's length.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "episodesClose": "Close episodes",
+  "@episodesClose": {
+    "description": "Episodes panel: the close button in its header."
   }
 }

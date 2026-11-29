@@ -147,6 +147,26 @@ class EYZFlowPlayerPlugin : FlutterPlugin, ActivityAware {
             recapButtons[controllerId]?.invoke(visible, label)
         }
 
+        // EYZFlow patch: the fullscreen route's Next episode and Episodes
+        // buttons by controller id, with their labels (null hides one).
+        private val episodeButtons = mutableMapOf<Int, (String?, String?) -> Unit>()
+        private val episodeButtonState = mutableMapOf<Int, Pair<String?, String?>>()
+
+        fun registerEpisodeButtons(controllerId: Int, apply: (String?, String?) -> Unit) {
+            episodeButtons[controllerId] = apply
+            val state = episodeButtonState[controllerId]
+            apply(state?.first, state?.second)
+        }
+
+        fun unregisterEpisodeButtons(controllerId: Int) {
+            episodeButtons.remove(controllerId)
+        }
+
+        fun setEpisodeButtons(controllerId: Int, next: String?, episodes: String?) {
+            episodeButtonState[controllerId] = Pair(next, episodes)
+            episodeButtons[controllerId]?.invoke(next, episodes)
+        }
+
         // EYZFlow patch: held while Chromecast discovery runs.
         private var multicastLock: android.net.wifi.WifiManager.MulticastLock? = null
 
@@ -178,6 +198,7 @@ class EYZFlowPlayerPlugin : FlutterPlugin, ActivityAware {
             controllerEventChannels.remove(controllerId)?.setStreamHandler(null)
             castButtonVisible.remove(controllerId)
             recapButtonState.remove(controllerId)
+            episodeButtonState.remove(controllerId)
             SharedPlayerManager.unregisterControllerEventSink(controllerId)
             NpLog.d(TAG, "Tore down controller event channel for controller $controllerId")
         }
@@ -260,6 +281,17 @@ class EYZFlowPlayerPlugin : FlutterPlugin, ActivityAware {
                         result.error("INVALID_ARGUMENT", "Controller ID is required", null)
                     } else {
                         setRecapButtonVisible(id, args["visible"] == true, args["label"] as? String)
+                        result.success(null)
+                    }
+                    return@setMethodCallHandler
+                }
+                "setEpisodeButtons" -> {
+                    val args = call.arguments as? Map<*, *>
+                    val id = (args?.get("controllerId") as? Number)?.toInt()
+                    if (id == null) {
+                        result.error("INVALID_ARGUMENT", "Controller ID is required", null)
+                    } else {
+                        setEpisodeButtons(id, args["next"] as? String, args["episodes"] as? String)
                         result.success(null)
                     }
                     return@setMethodCallHandler

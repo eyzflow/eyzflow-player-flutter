@@ -1,5 +1,8 @@
 part of 'native_video_player_controller.dart';
 
+/// Which episode button the viewer tapped in the native controls.
+enum EpisodeButtonRequest { next, episodes }
+
 /// A native interruption or terminal close, scoped to this controller.
 class AndroidPlaybackEvent {
   const AndroidPlaybackEvent({
@@ -64,6 +67,32 @@ extension AndroidPlaybackController on NativeVideoPlayerController {
     }
   }
 
+  /// Taps on the Next episode and Episodes buttons in the native controls
+  /// (EYZFlow patch).
+  Stream<EpisodeButtonRequest> get episodeRequests => _episodeRequests.stream;
+
+  /// Shows the Next episode button with [next] as its label and the Episodes
+  /// button with [episodes] (EYZFlow patch); null hides one. On Android in
+  /// Media3's controls before Recap, on iOS over AVKit's controls under the
+  /// Cast and Recap buttons.
+  Future<void> setEpisodeButtons({String? next, String? episodes}) async {
+    if (_nextEpisodeLabel == next && _episodesLabel == episodes) return;
+    _nextEpisodeLabel = next;
+    _episodesLabel = episodes;
+    try {
+      if (_isAndroidPlayback) {
+        await _androidInvoke<void>('setEpisodeButtons', {
+          'next': ?next,
+          'episodes': ?episodes,
+        });
+      } else if (_isIOSPlayback && !_isDisposed) {
+        await _methodChannel?.setEpisodeButtons(next: next, episodes: episodes);
+      }
+    } on Object catch (e) {
+      debugPrint('Error calling setEpisodeButtons: $e');
+    }
+  }
+
   Future<T?> _androidInvoke<T>(
     String method, [
     Map<String, Object> arguments = const {},
@@ -97,6 +126,16 @@ extension AndroidPlaybackController on NativeVideoPlayerController {
     if (_isDisposed) return false;
     final name = map['event'];
     // Android and iOS both send it.
+    if (name == 'nextEpisodeRequested' || name == 'episodesRequested') {
+      if (!_episodeRequests.isClosed) {
+        _episodeRequests.add(
+          name == 'nextEpisodeRequested'
+              ? EpisodeButtonRequest.next
+              : EpisodeButtonRequest.episodes,
+        );
+      }
+      return true;
+    }
     if (name == 'recapRequested') {
       if (!_recapRequests.isClosed) _recapRequests.add(null);
       return true;

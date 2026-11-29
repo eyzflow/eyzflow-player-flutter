@@ -1,6 +1,9 @@
 import 'dart:convert';
 
 import 'package:eyzflow_player/eyzflow_player.dart';
+import 'package:eyzflow_player/src/end_screen/end_screen.dart'
+    show PlayerOverlayScope;
+import 'package:eyzflow_player/src/episodes/episodes_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -34,6 +37,7 @@ EYZFlowPlayer _player({
 
 void main() {
   setUpAll(() => setEYZFlowPlayerLanguage('en'));
+  _episodeTests();
 
   testWidgets('mounts the player with the built access token', (tester) async {
     final mounted = <EYZFlowSource>[];
@@ -255,6 +259,267 @@ void main() {
       expect(recorder, isNull);
       await unmount(tester);
       expect(watchHistory(), isEmpty);
+    });
+  });
+}
+
+void _episodeTests() {
+  group('episodes (EYF-557)', () {
+    late List<http.Request> requests;
+    late MockClient client;
+    late List<EYZFlowSource> mounted;
+    late List<EYZFlowEpisodeChange> changes;
+
+    Map<String, Object?> episode(int n, {Object? progress}) => {
+      'id': 'cat-$n',
+      'title': 'Show - S01E0$n',
+      'season_number': 1,
+      'episode_number': n,
+      'runtime': 28,
+      'offers': [
+        {
+          'id': 'offer-$n',
+          'availability': 'available',
+          'full_film': {'id': 'stream-$n'},
+        },
+      ],
+      'watch_progress': ?progress,
+    };
+
+    setUp(() {
+      requests = [];
+      mounted = [];
+      changes = [];
+      client = MockClient((request) async {
+        requests.add(request);
+        final String path = request.url.path;
+        if (request.method == 'DELETE') return http.Response('', 204);
+        if (path.endsWith('/watch-history')) return http.Response('', 204);
+        if (path.endsWith('/catalogues/cat-1')) {
+          return http.Response(
+            jsonEncode({
+              'content_type': 3,
+              'series_context': {
+                'series': {'id': 'series-1', 'title': 'Show'},
+              },
+            }),
+            200,
+          );
+        }
+        if (path.endsWith('/catalogues/series-1/hierarchy')) {
+          return http.Response(
+            jsonEncode({
+              'total': 2,
+              'items': [
+                episode(2, progress: {'progress_seconds': 300}),
+                episode(1),
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'id': 'ps_1'}), 201);
+      });
+    });
+
+    int sessionStarts() => requests
+        .where(
+          (r) => r.method == 'POST' && r.url.path.contains('playback-session'),
+        )
+        .length;
+
+    EYZFlowPlayer player({
+      String streamId = 'stream-1',
+      String catalogueId = 'cat-1',
+      String offerId = 'offer-1',
+      bool prevent = false,
+      void Function(EndScreenSelection)? onSelect,
+    }) => EYZFlowPlayer(
+      streamId: streamId,
+      title: 'Show',
+      sourceType: EYZFlowFilm(catalogueId),
+      drmAuthorization: 'Bearer viewer',
+      storefrontId: 'sf',
+      offerId: offerId,
+      httpClient: client,
+      deviceIdStore: MemoryDeviceIdStore('device-1'),
+      endScreen: onSelect == null
+          ? null
+          : EYZFlowEndScreen(
+              items: const [EYZFlowEndScreenItem(streamId: 'f', title: 'F')],
+              onSelect: onSelect,
+            ),
+      onEpisodeChange: (change) {
+        changes.add(change);
+        if (prevent) change.preventDefault();
+      },
+      playerBuilder: (context, target) {
+        mounted.add(switch (target) {
+          VideoplayerSourceTarget(:final source) => source,
+          VideoplayerTrailerTarget(:final source) => source,
+        });
+        return const SizedBox(key: Key('player'));
+      },
+    );
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump();
+      }
+    }
+
+    EpisodesScopeData scope(WidgetTester tester) =>
+        tester.widget<EpisodesScope>(find.byType(EpisodesScope)).data;
+
+    Future<void> unmount(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    }
+
+    testWidgets('finds the series from the film and the storefront', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(player()));
+      await settle(tester);
+
+      final EpisodesScopeData data = scope(tester);
+      expect(data.episodes.map((e) => e.catalogueId), ['cat-1', 'cat-2']);
+      expect(data.current?.catalogueId, 'cat-1');
+      expect(data.next?.catalogueId, 'cat-2');
+      expect(data.seriesTitle, 'Show');
+      final detail = requests.firstWhere(
+        (r) => r.url.path.endsWith('/catalogues/cat-1'),
+      );
+      expect(detail.url.path, '/v1/content/storefront/sf/catalogues/cat-1');
+      expect(detail.headers['Authorization'], 'Bearer viewer');
+      await unmount(tester);
+    });
+
+    testWidgets('a picked episode plays in place from the viewer\'s position, '
+        'with its own catalogue entry and offer', (tester) async {
+      await tester.pumpWidget(_app(player()));
+      await settle(tester);
+      final EpisodesScopeData data = scope(tester);
+
+      data.onPlay(data.next!, EYZFlowEpisodeSource.panel);
+      await settle(tester);
+
+      expect(changes.single.source, EYZFlowEpisodeSource.panel);
+      expect(mounted.last.id, 'stream-2');
+      expect(mounted.last.sourceType, const EYZFlowFilm('cat-2'));
+      expect(mounted.last.progressSeconds, 300);
+      expect(mounted.last.title, 'Show · S1 E2');
+      final store = tester
+          .widget<VideoplayerFeatureView>(find.byType(VideoplayerFeatureView))
+          .watchProgressRecorder
+          ?.store;
+      expect(store, isA<EYZFlowWatchHistoryStore>());
+      expect((store! as EYZFlowWatchHistoryStore).offerId, 'offer-2');
+      expect(scope(tester).current?.catalogueId, 'cat-2');
+      expect(scope(tester).next, isNull);
+      await unmount(tester);
+    });
+
+    testWidgets('preventDefault leaves the stream to the app', (tester) async {
+      await tester.pumpWidget(_app(player(prevent: true)));
+      await settle(tester);
+      final int starts = sessionStarts();
+
+      scope(tester).playNext();
+      await settle(tester);
+
+      expect(changes.single.episode.catalogueId, 'cat-2');
+      expect(mounted.map((s) => s.id).toSet(), {'stream-1'});
+      expect(sessionStarts(), starts);
+      await unmount(tester);
+    });
+
+    testWidgets('the app taking up the pick does not start it again', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(player()));
+      await settle(tester);
+      scope(tester).playNext();
+      await settle(tester);
+      final int starts = sessionStarts();
+      expect(starts, 2);
+      final int mounts = mounted.length;
+
+      // onEpisodeChange updated the app's route: it now passes episode 2.
+      await tester.pumpWidget(
+        _app(
+          player(
+            streamId: 'stream-2',
+            catalogueId: 'cat-2',
+            offerId: 'offer-2',
+          ),
+        ),
+      );
+      await settle(tester);
+
+      expect(sessionStarts(), starts);
+      expect(mounted.skip(mounts).every((s) => s.id == 'stream-2'), isTrue);
+      expect(scope(tester).current?.catalogueId, 'cat-2');
+      await unmount(tester);
+    });
+
+    testWidgets('"Up next" is the next episode, heard by onEpisodeChange and '
+        'not by the end screen\'s onSelect', (tester) async {
+      final selected = <EndScreenSelection>[];
+      await tester.pumpWidget(_app(player(onSelect: selected.add)));
+      await settle(tester);
+
+      final PlayerOverlayScope overlay = tester.widget<PlayerOverlayScope>(
+        find.byType(PlayerOverlayScope),
+      );
+      final EYZFlowEndScreenItem next = overlay.endScreen!.nextUp!;
+      expect(next.streamId, 'stream-2');
+      expect(next.badge, 'S1 E2');
+      expect(next.title, 'Episode 2');
+      expect(overlay.endScreen!.items.single.streamId, 'f');
+      expect(overlay.settings.enabled, isTrue);
+      // The same end screen across builds while nothing changed.
+      await tester.pump();
+      expect(
+        tester
+            .widget<PlayerOverlayScope>(find.byType(PlayerOverlayScope))
+            .endScreen,
+        same(overlay.endScreen),
+      );
+
+      overlay.endScreen!.onSelect!(EndScreenSelection(next, autoplay: true));
+      overlay.onPick(next);
+      await settle(tester);
+
+      expect(selected, isEmpty);
+      expect(changes.single.source, EYZFlowEpisodeSource.upNext);
+      expect(mounted.last.id, 'stream-2');
+      await unmount(tester);
+    });
+
+    testWidgets('showEpisodes: false, and a trailer, find nothing', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          EYZFlowPlayer(
+            streamId: 'stream-1',
+            title: 'Show',
+            sourceType: const EYZFlowTrailer('cat-1'),
+            storefrontId: 'sf',
+            httpClient: client,
+            deviceIdStore: MemoryDeviceIdStore('device-1'),
+            playerBuilder: (context, target) => const SizedBox(),
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(scope(tester).episodes, isEmpty);
+      expect(
+        requests.where((r) => r.url.path.contains('/catalogues/')),
+        isEmpty,
+      );
+      await unmount(tester);
     });
   });
 }

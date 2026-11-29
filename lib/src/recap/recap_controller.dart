@@ -130,6 +130,11 @@ abstract interface class RecapPlaybackHost {
   /// The film's moments on the recap's photos, or null where this player
   /// shows stills only.
   RecapMomentPlayer? get moments;
+
+  /// A season recap's moments from the earlier episodes they name (`&s=`,
+  /// EYF-542), on a second player; null where a second decoder is not
+  /// reliable (TVs) and the season recap shows stills.
+  RecapMomentPlayer? get episodeMoments;
 }
 
 /// Plays the recap's moments of the film on the player's own surface (recap
@@ -139,9 +144,13 @@ abstract interface class RecapMomentPlayer {
   /// sound goes quiet. [viewerPosition] is where the viewer was.
   Future<void> begin(double viewerPosition);
 
-  /// Plays [moment]; [onShowing] once a frame of it plays. Replaces the
-  /// moment before.
-  void show(RecapVideoMoment moment, {required void Function() onShowing});
+  /// Plays [moment] (of [stream], for a season recap's episode moments);
+  /// [onShowing] once a frame of it plays. Replaces the moment before.
+  void show(
+    RecapVideoMoment moment, {
+    required void Function() onShowing,
+    String? stream,
+  });
 
   /// The slideshow paused (or finished): the moment holds still with it.
   void setPaused(bool paused);
@@ -167,6 +176,7 @@ final class RecapSession {
     required this.slides,
     required this.video,
     this.sound = false,
+    this.episodes = false,
   });
 
   final EYZFlowRecap recap;
@@ -175,6 +185,10 @@ final class RecapSession {
 
   /// Each slide plays its moment of the film (recap with video).
   final bool video;
+
+  /// With [video], a season recap's moments play from the episodes its
+  /// slides name, on the second player ([RecapPlaybackHost.episodeMoments]).
+  final bool episodes;
 
   /// The film's sound under the moments at the start: the viewer's own
   /// choice on this device, else the default.
@@ -339,12 +353,19 @@ final class RecapController extends ChangeNotifier {
       kind == RecapKind.season ? double.maxFinite : position,
     );
     if (slides.isEmpty) return;
-    final RecapMomentPlayer? moments = host.moments;
+    // A season recap whose slides name their episodes plays them on a second
+    // player; the film's own player has none of their moments.
+    final bool episodes =
+        kind == RecapKind.season && recapHasEpisodeMoments(slides);
+    final RecapMomentPlayer? moments = episodes
+        ? host.episodeMoments
+        : host.moments;
     final bool video =
         moments != null &&
         recapPlaysVideo(
           media: scope.video ? RecapMedia.video : RecapMedia.image,
           season: kind == RecapKind.season,
+          episodeMoments: episodes,
           ads: _ads,
           reducedMotion: reducedMotion(),
         );
@@ -358,6 +379,7 @@ final class RecapController extends ChangeNotifier {
       slides: slides,
       video: video,
       sound: sound,
+      episodes: video && episodes,
     );
     host.recapWillOpen();
     _viewerPosition = position;
@@ -390,7 +412,7 @@ final class RecapController extends ChangeNotifier {
     if (session == null || _closing) return;
     _closing = true;
     try {
-      if (session.video) await host.moments?.end();
+      if (session.video) await _momentsOf(session)?.end();
       _session = null;
       if (_disposed) return;
       host.recapDidClose();
@@ -413,11 +435,21 @@ final class RecapController extends ChangeNotifier {
     final RecapSession? session = _session;
     if (session == null) return;
     _session = null;
-    if (session.video) unawaited(host.moments?.end(restore: false));
+    if (session.video) unawaited(_momentsOf(session)?.end(restore: false));
     if (_disposed) return;
     host.recapDidClose();
     _recompute();
     notifyListeners();
+  }
+
+  /// The player that plays [session]'s moments.
+  RecapMomentPlayer? _momentsOf(RecapSession session) =>
+      session.episodes ? host.episodeMoments : host.moments;
+
+  /// The player playing the open recap's moments; null with stills.
+  RecapMomentPlayer? get sessionMoments {
+    final RecapSession? session = _session;
+    return session == null || !session.video ? null : _momentsOf(session);
   }
 
   /// The labels of the Recap button for [offer]: what it says, and its
@@ -443,8 +475,9 @@ final class RecapController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    if (_session?.video ?? false) {
-      unawaited(host.moments?.end(restore: false));
+    final RecapSession? session = _session;
+    if (session != null && session.video) {
+      unawaited(_momentsOf(session)?.end(restore: false));
     }
     _session = null;
     super.dispose();

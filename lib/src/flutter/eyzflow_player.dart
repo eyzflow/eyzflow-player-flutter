@@ -3,6 +3,8 @@ import 'dart:async';
 import '../core/source.dart';
 import '../core/usage_reporter.dart';
 import '../end_screen/end_screen.dart';
+import '../episodes/episodes.dart';
+import '../episodes/episodes_scope.dart';
 import '../player/playback_event.dart';
 import '../player/playback_target.dart';
 import '../player/watch_progress_recorder.dart';
@@ -11,6 +13,7 @@ import '../recap/recap.dart';
 import '../recap/recap_controller.dart';
 import '../recap/recap_rules.dart';
 import '../videoplayer_feature.dart';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -119,6 +122,9 @@ class EYZFlowPlayer extends StatefulWidget {
     this.openRecapOnStart = false,
     this.onRecapOpen,
     this.onRecapClose,
+    this.episodes,
+    this.showEpisodes = true,
+    this.onEpisodeChange,
   });
 
   /// The stream's id (not the catalogue id).
@@ -293,9 +299,11 @@ class EYZFlowPlayer extends StatefulWidget {
 
   /// The recap plays each slide's moment of the film on its photo instead of
   /// the still, from the main stream (Android and iOS). Overrides the
-  /// config's `features.recapVideo` (default off). Film recaps only: a
-  /// season recap, a stream with ads, or a viewer who asked for reduced
-  /// motion keep the stills.
+  /// config's `features.recapVideo` (default off). A season recap whose
+  /// slides name their episodes (`&s=`) plays those episodes' moments on a
+  /// second player on Android phones and tablets; elsewhere, and for older
+  /// season recaps, a stream with ads, or a viewer who asked for reduced
+  /// motion, the stills stay.
   final bool? recapVideo;
 
   /// With [recapVideo], whether the film's sound plays quietly under the
@@ -324,6 +332,24 @@ class EYZFlowPlayer extends StatefulWidget {
 
   /// The viewer closed the recap; the film plays on.
   final VoidCallback? onRecapClose;
+
+  /// The series' episodes, for the Next episode button, the Episodes panel
+  /// and the end screen's "Up next" (EYF-557). Null: on a film
+  /// ([EYZFlowFilm]) with a storefront, the player finds them itself from
+  /// the content API (the episode's series, then its episodes, with the
+  /// viewer's watch progress when [drmAuthorization] is known).
+  final List<EYZFlowEpisode>? episodes;
+
+  /// False turns the episode controls off.
+  final bool showEpisodes;
+
+  /// The viewer picked another episode (Next episode, the Episodes panel,
+  /// "Up next"). Without [EYZFlowEpisodeChange.preventDefault] the player
+  /// plays it in place, from the viewer's saved position, as if the app had
+  /// passed its stream, catalogue entry and offer: watch progress and
+  /// royalties go to it and its season recap is offered. Update your route
+  /// here; when you then pass another [streamId], yours wins.
+  final ValueChanged<EYZFlowEpisodeChange>? onEpisodeChange;
 
   @override
   State<EYZFlowPlayer> createState() => _EYZFlowPlayerState();
@@ -429,9 +455,19 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
   /// until the app passes another one.
   EYZFlowEndScreenItem? _picked;
 
-  String get _streamId => _picked?.streamId ?? widget.streamId;
+  /// An episode the viewer picked: it plays in place of `widget.streamId`,
+  /// as if the app had passed it, until the app passes another stream.
+  ({EYZFlowEpisode episode, double? startTime})? _episodePick;
+
+  /// The app's own stream plays (not a pick).
+  bool get _own => _picked == null && _episodePick == null;
+
+  String get _streamId =>
+      _episodePick?.episode.streamId ?? _picked?.streamId ?? widget.streamId;
 
   EYZFlowSourceType? get _sourceType {
+    final EYZFlowEpisode? episode = _episodePick?.episode;
+    if (episode != null) return EYZFlowFilm(episode.catalogueId);
     final EYZFlowEndScreenItem? picked = _picked;
     if (picked == null) return widget.sourceType;
     return picked.sourceType ??
@@ -445,9 +481,189 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
   /// Plays an end screen item in place: a new key check, session and DRM.
   void _pick(EYZFlowEndScreenItem item) {
     if (!mounted) return;
-    setState(() => _picked = item);
+    if (item.data case _UpNextEpisode(:final episode)) {
+      _playEpisode(episode, EYZFlowEpisodeSource.upNext);
+      return;
+    }
+    setState(() {
+      _picked = item;
+      _episodePick = null;
+    });
     _stop();
     unawaited(_start());
+  }
+
+  /// The series found for the app's episode, by storefront, catalogue entry
+  /// and language.
+  ({String key, EYZFlowSeries series})? _foundSeries;
+  String? _seriesKey;
+
+  /// The episodes text language: the app's subtitle, audio, then player
+  /// language.
+  String? get _episodesLanguage =>
+      widget.preferredSubtitleLanguage ??
+      widget.preferredAudioLanguage ??
+      widget.language;
+
+  /// Finds the app's episode's series once per storefront, episode and
+  /// language; the token is read once per series.
+  void _findSeries(http.Client client) {
+    final w = widget;
+    final EYZFlowSourceType? type = w.sourceType;
+    final String? storefrontId = _storefrontId;
+    if (!w.showEpisodes ||
+        w.episodes != null ||
+        type is! EYZFlowFilm ||
+        storefrontId == null ||
+        storefrontId.isEmpty) {
+      return;
+    }
+    final String key =
+        '$storefrontId|${type.catalogueId}|${_episodesLanguage ?? ''}';
+    if (key == _seriesKey) return;
+    _seriesKey = key;
+    unawaited(
+      loadEYZFlowSeriesEpisodes(
+        storefrontId: storefrontId,
+        catalogueId: type.catalogueId,
+        authorization: w.drmAuthorization,
+        language: _episodesLanguage,
+        client: client,
+        endpoints: w.endpoints,
+      ).then((EYZFlowSeries? series) {
+        if (!mounted || series == null || _seriesKey != key) return;
+        setState(() => _foundSeries = (key: key, series: series));
+      }),
+    );
+  }
+
+  /// The series' episodes in viewing order: the app's, else the ones found.
+  List<EYZFlowEpisode> get _seriesEpisodes {
+    final w = widget;
+    if (!w.showEpisodes || w.sourceType is! EYZFlowFilm) {
+      return const <EYZFlowEpisode>[];
+    }
+    final List<EYZFlowEpisode>? own = w.episodes;
+    if (own != null) {
+      if (!identical(own, _sortedFrom)) {
+        _sortedFrom = own;
+        _sorted = sortEpisodes(own);
+      }
+      return _sorted;
+    }
+    final found = _foundSeries;
+    return found != null && found.key == _seriesKey
+        ? found.series.episodes
+        : const <EYZFlowEpisode>[];
+  }
+
+  List<EYZFlowEpisode>? _sortedFrom;
+  List<EYZFlowEpisode> _sorted = const <EYZFlowEpisode>[];
+
+  String? get _seriesTitle {
+    if (widget.episodes != null) return null;
+    final found = _foundSeries;
+    return found != null && found.key == _seriesKey ? found.series.title : null;
+  }
+
+  EpisodeNeighbours _neighbours() => _picked != null
+      ? noEpisodeNeighbours
+      : episodeNeighbours(
+          _seriesEpisodes,
+          catalogueId: _sourceType?.catalogueId,
+          streamId: _streamId,
+        );
+
+  /// The viewer picked [episode]: the app hears it first, then it plays in
+  /// place from the viewer's position (unless the app prevented it).
+  void _playEpisode(EYZFlowEpisode episode, EYZFlowEpisodeSource source) {
+    if (!mounted) return;
+    final EYZFlowEpisodeChange change = EYZFlowEpisodeChange(
+      episode,
+      source: source,
+    );
+    widget.onEpisodeChange?.call(change);
+    if (change.isPrevented || !mounted) return;
+    setState(() {
+      _episodePick = (episode: episode, startTime: episodeStartTime(episode));
+      _picked = null;
+    });
+    _stop();
+    unawaited(_start());
+  }
+
+  EpisodesScopeData _episodesScope() => EpisodesScopeData(
+    episodes: _seriesEpisodes,
+    neighbours: _neighbours(),
+    seriesTitle: _seriesTitle,
+    language: _episodesLanguage,
+    onPlay: _playEpisode,
+  );
+
+  /// The end screen built last, kept while what it is made of stays, so the
+  /// overlay layer is not told of a new one on every build.
+  ({
+    EYZFlowEndScreen? own,
+    EYZFlowEpisode next,
+    String? language,
+    EYZFlowEndScreen screen,
+  })?
+  _endScreenCache;
+
+  /// The end screen's "Up next" is the next episode when the app names none.
+  EYZFlowEndScreen? _endScreen(EpisodeNeighbours neighbours) {
+    final EYZFlowEndScreen? own = widget.endScreen;
+    final EYZFlowEpisode? next = neighbours.next;
+    if (next == null || own?.nextUp != null || own?.enabled == false) {
+      return own;
+    }
+    final cache = _endScreenCache;
+    if (cache != null &&
+        identical(cache.own, own) &&
+        cache.next == next &&
+        cache.language == _episodesLanguage) {
+      return cache.screen;
+    }
+    final EYZFlowEndScreen screen = _buildEndScreen(own, next);
+    _endScreenCache = (
+      own: own,
+      next: next,
+      language: _episodesLanguage,
+      screen: screen,
+    );
+    return screen;
+  }
+
+  EYZFlowEndScreen _buildEndScreen(EYZFlowEndScreen? own, EYZFlowEpisode next) {
+    final labels = episodeLabels(_episodesLanguage);
+    final String title = episodeDisplayTitle(next, labels);
+    final void Function(EndScreenSelection)? onSelect = own?.onSelect;
+    return EYZFlowEndScreen(
+      items: own?.items ?? const <EYZFlowEndScreenItem>[],
+      nextUp: EYZFlowEndScreenItem(
+        streamId: next.streamId,
+        title: title.isEmpty ? episodeBadge(next) : title,
+        poster: next.image,
+        description: next.description,
+        duration: next.duration,
+        badge: episodeBadge(next),
+        sourceType: EYZFlowFilm(next.catalogueId),
+        data: _UpNextEpisode(next),
+      ),
+      autoplaySeconds: own?.autoplaySeconds,
+      title: own?.title,
+      showAt: own?.showAt,
+      shrinkVideo: own?.shrinkVideo,
+      secondsBeforeEnd: own?.secondsBeforeEnd,
+      // The episode is the player's: `onEpisodeChange` hears it, not the
+      // app's end screen handler.
+      onSelect: onSelect == null
+          ? null
+          : (EndScreenSelection selection) {
+              if (selection.item.data is! _UpNextEpisode) onSelect(selection);
+            },
+      itemBuilder: own?.itemBuilder,
+    );
   }
 
   PlayerOptions _options = const PlayerOptions();
@@ -480,7 +696,23 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
   void didUpdateWidget(EYZFlowPlayer old) {
     super.didUpdateWidget(old);
     final w = widget;
-    if (w.streamId != old.streamId) _picked = null;
+    // The app took up what the player picked (e.g. `onEpisodeChange`
+    // updated its route): the stream playing goes on, no second start.
+    final bool adopted =
+        w.streamId != old.streamId &&
+        (_picked != null || _episodePick != null) &&
+        w.streamId == _streamId;
+    if (w.streamId != old.streamId) {
+      _picked = null;
+      _episodePick = null;
+    }
+    if (adopted &&
+        w.playerKey == old.playerKey &&
+        w.drmAuthorization == old.drmAuthorization &&
+        w.storefrontId == old.storefrontId &&
+        w.configId == old.configId) {
+      return;
+    }
     if (w.streamId != old.streamId ||
         w.playerKey != old.playerKey ||
         w.drmAuthorization != old.drmAuthorization ||
@@ -584,6 +816,7 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
     unawaited(_loadRecaps(client));
     final String? storefrontId = w.storefrontId ?? config.drm?.storefrontId;
     _storefrontId = storefrontId;
+    _findSeries(client);
     final coordinator = PlaybackCoordinator(
       config: PlaybackCoordinatorConfig(
         streamId: _streamId,
@@ -600,7 +833,12 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
             : null,
         analytics: w.analytics,
         // A film the end screen picked is another offer: it reports nothing.
-        offerId: _isProtected && _picked == null ? w.offerId : null,
+        // A picked episode reports to its own.
+        offerId: !_isProtected || _picked != null
+            ? null
+            : _episodePick != null
+            ? _episodePick!.episode.offerId
+            : w.offerId,
         catalogueId: _sourceType?.catalogueId,
       ),
       licenseClient: PlayerLicenseClient(
@@ -632,7 +870,8 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
 
   /// Loads the stream's recap (and the season recap) quietly: a failure means
   /// no recap. A custom URL and the season recap belong to the app's stream,
-  /// not to one the end screen picked.
+  /// not to one the end screen picked; a picked episode brings its own
+  /// season recap.
   Future<void> _loadRecaps(http.Client client) async {
     final int run = ++_recapRun;
     setState(() {
@@ -641,7 +880,7 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
     });
     final w = widget;
     if (!w.recap || !_config.features.recap) return;
-    final bool own = _picked == null;
+    final bool own = _own;
     final List<String> languages = recapLanguages(<String?>[
       // The viewer's subtitle language in the player, the app's subtitle
       // and audio languages (as on iOS and the web), then the player's (the
@@ -657,7 +896,12 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
       languages: languages,
       client: client,
     );
-    final Uri? seasonUrl = own ? w.seasonRecap : null;
+    final EYZFlowEpisode? episode = _episodePick?.episode;
+    final Uri? seasonUrl = episode != null
+        ? episodeSeasonRecap(episode, languages)
+        : own
+        ? w.seasonRecap
+        : null;
     final Future<EYZFlowRecap?> season = seasonUrl == null
         ? Future<EYZFlowRecap?>.value()
         : loadEYZFlowRecap(
@@ -677,9 +921,14 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
 
   RecapScopeData _recapScope() {
     final w = widget;
-    final bool own = _picked == null;
+    final bool own = _own;
+    final double? start = _episodePick != null
+        ? _episodePick!.startTime
+        : own
+        ? w.progressSeconds
+        : null;
     // Only a film resumes; a trailer always starts at the beginning.
-    final bool resumed = own && _isProtected && (w.progressSeconds ?? 0) > 0;
+    final bool resumed = _isProtected && (start ?? 0) > 0;
     return RecapScopeData(
       film: _filmRecap,
       season: _seasonRecap,
@@ -687,7 +936,7 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
       sound: w.recapSound ?? _config.features.recapSound,
       resumed: resumed,
       resumedAfterBreak:
-          resumed && isLongRecapBreak(w.lastWatchedAt, _loadedAt),
+          own && resumed && isLongRecapBreak(w.lastWatchedAt, _loadedAt),
       language: w.language,
       openOnStart: own && w.openRecapOnStart,
       onOpen: _onRecapOpen,
@@ -708,15 +957,28 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
       :final adTargeting,
     )) {
       final w = widget;
-      final source = EYZFlowSource(
-        id: _streamId,
-        title: _picked?.title ?? w.title,
-        description: _picked != null ? _picked!.description : w.description,
-        poster: _picked != null ? _picked!.poster : w.poster,
-        drmAccessHeader: drmAccessHeader,
-        sourceType: _sourceType,
-        progressSeconds: _picked != null ? null : w.progressSeconds,
-      );
+      final EYZFlowEpisode? episode = _episodePick?.episode;
+      final source = episode != null
+          ? EYZFlowSource(
+              id: _streamId,
+              title: _episodeTitle(episode),
+              description: episode.description,
+              poster: episode.image,
+              drmAccessHeader: drmAccessHeader,
+              sourceType: _sourceType,
+              progressSeconds: _episodePick!.startTime,
+            )
+          : EYZFlowSource(
+              id: _streamId,
+              title: _picked?.title ?? w.title,
+              description: _picked != null
+                  ? _picked!.description
+                  : w.description,
+              poster: _picked != null ? _picked!.poster : w.poster,
+              drmAccessHeader: drmAccessHeader,
+              sourceType: _sourceType,
+              progressSeconds: _picked != null ? null : w.progressSeconds,
+            );
       final store = _watchProgressStore();
       final firstReady = _source == null;
       if (firstReady) {
@@ -744,6 +1006,22 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
     setState(() {});
   }
 
+  /// A picked episode's title over the player: "Ballroom · S1 E4", else
+  /// "S1 E4 Title".
+  String _episodeTitle(EYZFlowEpisode episode) {
+    final String badge = episodeBadge(episode);
+    final String? series = _seriesTitle;
+    if (series != null && series.isNotEmpty) {
+      return badge.isEmpty ? series : '$series · $badge';
+    }
+    final String title = episodeDisplayTitle(
+      episode,
+      episodeLabels(_episodesLanguage),
+    );
+    final String joined = '$badge $title'.trim();
+    return joined.isEmpty ? widget.title : joined;
+  }
+
   /// Where watch progress goes: the app's store, else the EYZFlow watch
   /// history when the viewer's authorization and a storefront are known.
   /// A film the end screen picked goes to the watch history only when the
@@ -767,7 +1045,11 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
     return EYZFlowWatchHistoryStore(
       storefrontId: storefrontId,
       authorization: authorization,
-      offerId: picked == null ? w.offerId : null,
+      offerId: _episodePick != null
+          ? _episodePick!.episode.offerId
+          : picked == null
+          ? w.offerId
+          : null,
       client: w.httpClient ?? (_ownedClient ??= http.Client()),
       endpoints: w.endpoints,
     );
@@ -1037,34 +1319,54 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
             theme: _options.controlsTheme,
           );
         }
+        final EpisodesScopeData episodes = _episodesScope();
+        final EYZFlowEndScreen? endScreen = _endScreen(episodes.neighbours);
         return PlayerOverlayScope(
-          settings: EndScreenSettings.resolve(_config, widget.endScreen),
-          endScreen: widget.endScreen,
+          settings: EndScreenSettings.resolve(_config, endScreen),
+          endScreen: endScreen,
           overlayBuilder: widget.overlayBuilder,
           onPick: _pick,
           child: CastTrackScope(
             attach: _attachPhoneTracks,
             child: RecapScope(
               data: _recapScope(),
-              child: VideoplayerFeatureView(
-                key: ValueKey((coordinator, _playerGeneration)),
-                videoSource: source,
-                isTv: widget.isTv,
-                watchProgressRecorder: _recorder,
-                onCloseRequested: _close,
-                onPlaybackEvent: _onEvent,
-                playerBuilder: widget.playerBuilder,
-                debugOperatingSystemOverride:
-                    widget.debugOperatingSystemOverride,
-                castAvailable: _castAvailable,
-                onCastRequested: _onCastRequested,
-                options: _options,
+              child: EpisodesScope(
+                data: episodes,
+                child: VideoplayerFeatureView(
+                  key: ValueKey((coordinator, _playerGeneration)),
+                  videoSource: source,
+                  isTv: widget.isTv,
+                  watchProgressRecorder: _recorder,
+                  onCloseRequested: _close,
+                  onPlaybackEvent: _onEvent,
+                  playerBuilder: widget.playerBuilder,
+                  debugOperatingSystemOverride:
+                      widget.debugOperatingSystemOverride,
+                  castAvailable: _castAvailable,
+                  onCastRequested: _onCastRequested,
+                  options: _options,
+                ),
               ),
             ),
           ),
         );
     }
   }
+}
+
+/// Marks the end screen's "Up next" as the next episode.
+@immutable
+final class _UpNextEpisode {
+  const _UpNextEpisode(this.episode);
+
+  final EYZFlowEpisode episode;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _UpNextEpisode && other.episode == episode;
+
+  @override
+  int get hashCode => episode.hashCode;
 }
 
 class _Loading extends StatelessWidget {

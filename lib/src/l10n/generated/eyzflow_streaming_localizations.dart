@@ -416,6 +416,48 @@ abstract class EYZFlowStreamingLocalizations {
   /// In en, this message translates to:
   /// **'Turn sound off'**
   String get recapSoundOff;
+
+  /// Episodes: the button that plays the next episode, and the label over its card.
+  ///
+  /// In en, this message translates to:
+  /// **'Next episode'**
+  String get nextEpisode;
+
+  /// Episodes: the button that opens the list of the series' episodes, and the panel's heading.
+  ///
+  /// In en, this message translates to:
+  /// **'Episodes'**
+  String get episodes;
+
+  /// Episodes panel: a season tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Season {number}'**
+  String episodesSeason(int number);
+
+  /// Episodes: an episode's title when it has none of its own.
+  ///
+  /// In en, this message translates to:
+  /// **'Episode {number}'**
+  String episodesEpisode(int number);
+
+  /// Episodes panel: marks the episode playing.
+  ///
+  /// In en, this message translates to:
+  /// **'Now playing'**
+  String get episodesNowPlaying;
+
+  /// Episodes panel: an episode's length.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String episodesMinutes(int minutes);
+
+  /// Episodes panel: the close button in its header.
+  ///
+  /// In en, this message translates to:
+  /// **'Close episodes'**
+  String get episodesClose;
 }
 
 class _EYZFlowStreamingLocalizationsDelegate

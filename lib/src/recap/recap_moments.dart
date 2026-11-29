@@ -133,7 +133,11 @@ final class RecapMoments implements RecapMomentPlayer {
   }
 
   @override
-  void show(RecapVideoMoment moment, {required void Function() onShowing}) {
+  void show(
+    RecapVideoMoment moment, {
+    required void Function() onShowing,
+    String? stream,
+  }) {
     final VideoplaybackController? c = controller();
     if (c == null || _viewer == null) return;
     _detach(c);

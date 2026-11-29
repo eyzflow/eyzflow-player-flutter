@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'eyzflow_streaming_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -184,4 +185,31 @@ class EYZFlowStreamingLocalizationsFr extends EYZFlowStreamingLocalizations {
 
   @override
   String get recapSoundOff => 'Couper le son';
+
+  @override
+  String get nextEpisode => 'Épisode suivant';
+
+  @override
+  String get episodes => 'Épisodes';
+
+  @override
+  String episodesSeason(int number) {
+    return 'Saison $number';
+  }
+
+  @override
+  String episodesEpisode(int number) {
+    return 'Épisode $number';
+  }
+
+  @override
+  String get episodesNowPlaying => 'En cours';
+
+  @override
+  String episodesMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get episodesClose => 'Fermer les épisodes';
 }

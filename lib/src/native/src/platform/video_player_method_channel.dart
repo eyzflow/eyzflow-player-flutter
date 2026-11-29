@@ -254,6 +254,23 @@ class VideoPlayerMethodChannel {
     }
   }
 
+  /// Shows or hides the Next episode and Episodes buttons over AVKit's
+  /// controls (iOS, EYZFlow patch): a label shows one, null hides it.
+  Future<void> setEpisodeButtons({String? next, String? episodes}) async {
+    try {
+      await _methodChannel.invokeMethod<void>(
+        'setEpisodeButtons',
+        <String, Object>{
+          'viewId': primaryPlatformViewId,
+          'next': ?next,
+          'episodes': ?episodes,
+        },
+      );
+    } catch (e) {
+      debugPrint('Error calling setEpisodeButtons: $e');
+    }
+  }
+
   Future<void> setEmbeddedTextScale(double scale) async {
     try {
       await _methodChannel.invokeMethod<void>(
