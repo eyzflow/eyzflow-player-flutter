@@ -41,11 +41,12 @@ import 'device_context.dart';
 import 'error_view.dart';
 import 'playback_coordinator.dart';
 
-typedef EYZFlowPlayerErrorBuilder = Widget Function(
-  BuildContext context,
-  EYZFlowPlayerFailure failure,
-  VoidCallback close,
-);
+typedef EYZFlowPlayerErrorBuilder =
+    Widget Function(
+      BuildContext context,
+      EYZFlowPlayerFailure failure,
+      VoidCallback close,
+    );
 
 /// The EYZFlow player for Flutter apps: the
 /// [VideoplayerFeatureView], with the web player's player key check,
@@ -298,9 +299,11 @@ class EYZFlowPlayer extends StatefulWidget {
 
   /// The recap plays each slide's moment of the film on its photo instead of
   /// the still, from the main stream (Android and iOS). Overrides the
-  /// config's `features.recapVideo` (default off). Film recaps only: a
-  /// season recap, a stream with ads, or a viewer who asked for reduced
-  /// motion keep the stills.
+  /// config's `features.recapVideo` (default off). A season recap whose
+  /// slides name their episodes (`&s=`) plays those episodes' moments on a
+  /// second player on Android phones and tablets; elsewhere, and for older
+  /// season recaps, a stream with ads, or a viewer who asked for reduced
+  /// motion, the stills stay.
   final bool? recapVideo;
 
   /// With [recapVideo], whether the film's sound plays quietly under the
@@ -597,6 +600,16 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
     onPlay: _playEpisode,
   );
 
+  /// The end screen built last, kept while what it is made of stays, so the
+  /// overlay layer is not told of a new one on every build.
+  ({
+    EYZFlowEndScreen? own,
+    EYZFlowEpisode next,
+    String? language,
+    EYZFlowEndScreen screen,
+  })?
+  _endScreenCache;
+
   /// The end screen's "Up next" is the next episode when the app names none.
   EYZFlowEndScreen? _endScreen(EpisodeNeighbours neighbours) {
     final EYZFlowEndScreen? own = widget.endScreen;
@@ -604,6 +617,24 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
     if (next == null || own?.nextUp != null || own?.enabled == false) {
       return own;
     }
+    final cache = _endScreenCache;
+    if (cache != null &&
+        identical(cache.own, own) &&
+        cache.next == next &&
+        cache.language == _episodesLanguage) {
+      return cache.screen;
+    }
+    final EYZFlowEndScreen screen = _buildEndScreen(own, next);
+    _endScreenCache = (
+      own: own,
+      next: next,
+      language: _episodesLanguage,
+      screen: screen,
+    );
+    return screen;
+  }
+
+  EYZFlowEndScreen _buildEndScreen(EYZFlowEndScreen? own, EYZFlowEpisode next) {
     final labels = episodeLabels(_episodesLanguage);
     final String title = episodeDisplayTitle(next, labels);
     final void Function(EndScreenSelection)? onSelect = own?.onSelect;
@@ -665,9 +696,22 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
   void didUpdateWidget(EYZFlowPlayer old) {
     super.didUpdateWidget(old);
     final w = widget;
+    // The app took up what the player picked (e.g. `onEpisodeChange`
+    // updated its route): the stream playing goes on, no second start.
+    final bool adopted =
+        w.streamId != old.streamId &&
+        (_picked != null || _episodePick != null) &&
+        w.streamId == _streamId;
     if (w.streamId != old.streamId) {
       _picked = null;
       _episodePick = null;
+    }
+    if (adopted &&
+        w.playerKey == old.playerKey &&
+        w.drmAuthorization == old.drmAuthorization &&
+        w.storefrontId == old.storefrontId &&
+        w.configId == old.configId) {
+      return;
     }
     if (w.streamId != old.streamId ||
         w.playerKey != old.playerKey ||
@@ -1165,8 +1209,9 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
           message: message,
         ),
       );
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(message)));
     }
     _recorder?.checkpoint(position);
     if (_closing) return;

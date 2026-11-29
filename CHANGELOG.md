@@ -16,8 +16,8 @@
   that name their episode (`&s=<stream id>`) play that episode's moment on a
   second, muted native player (720p, licensed with the viewer's
   authorization, no session, analytics, watch progress or royalties). The
-  still stays when it fails or shows no frame within 5 s. Android and iOS
-  phones and tablets; Android TV and Tizen keep stills.
+  still stays when it fails or shows no frame within 5 s. Android phones and
+  tablets; Android TV, Tizen and (until tried on a device) iOS keep stills.
 
 ## 0.11.0
 

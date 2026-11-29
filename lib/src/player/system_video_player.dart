@@ -1512,11 +1512,15 @@ final class _SystemRecapHost implements RecapPlaybackHost {
   RecapMomentPlayer? get moments =>
       _player._playback == null ? null : _player._recapMoments;
 
-  /// Phones and tablets only: TVs (Android TV) often have a single secure
-  /// decoder, held by the paused film, so a season recap keeps its stills.
+  /// Android phones and tablets only. TVs (Android TV) often have a single
+  /// secure decoder, held by the paused film, so a season recap keeps its
+  /// stills there; iOS keeps them too until a second AVPlayer with FairPlay
+  /// has been tried on a device.
   @override
   RecapMomentPlayer? get episodeMoments =>
-      _player.widget.useSharedOverlay || _player._playback == null
+      _player.widget.useSharedOverlay ||
+          _player._playback == null ||
+          defaultTargetPlatform != TargetPlatform.android
       ? null
       : _player._recapEpisodes;
 }

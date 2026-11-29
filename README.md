@@ -481,7 +481,7 @@ EYZFlowPlayer(
     in the recap's header toggles it; the viewer's choice is kept on the
     device (`SharedPreferences`, `eyzflow-recap-sound`) and wins over the
     default.
-  - **Season recap (Android and iOS phones and tablets):** a season recap's
+  - **Season recap (Android phones and tablets):** a season recap's
     slide that names its episode (`#t=252.5&s=<stream id>`, written by the
     backend since EYF-542) plays that episode's moment on its photo, from a
     second, muted native player that loads the episode's stream: its licence
@@ -492,6 +492,8 @@ EYZFlowPlayer(
     this viewer, an error, no frame within 5 s) keeps its still and the recap
     goes on. Android TV and Tizen keep stills: TVs often have one secure
     decoder, which the paused film holds, and AVPlay has one video plane.
+    iOS keeps stills too until a second AVPlayer with FairPlay has been
+    tried on a device.
     Season recaps written before EYF-542 name no episode and show stills.
 - **Language:** the viewer's remembered subtitle choice in the player, then
   `preferredSubtitleLanguage`, then `preferredAudioLanguage`, then the

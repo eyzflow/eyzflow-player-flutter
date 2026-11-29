@@ -78,6 +78,8 @@ final class RecapEpisodePlayer extends ChangeNotifier
     notifyListeners();
     _ready = c
         .initialize()
+        // Not the app's playback: no picture-in-picture, no route of its own.
+        .then((_) => c.setAndroidPlayerRouteActive(false))
         .then((_) => true)
         .timeout(const Duration(seconds: 10))
         .catchError((Object error) {
