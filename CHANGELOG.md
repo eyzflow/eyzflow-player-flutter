@@ -1,4 +1,4 @@
-## Unreleased
+## 0.10.0
 
 - Recap (EYF-537, from web player 0.13.0): a stream's recap from
   `recaps/index.json` on the stream CDN (or `recapUrl`, or `seasonRecap` for
@@ -10,7 +10,12 @@
   on iOS, the TV bottom row) wherever a recap helps, and a button shaped like
   Skip intro shows over the video for 20 s after a resume (prominently after
   `lastWatchedAt` 3+ days ago) or at an episode's start with a season recap.
-  Texts in en, de, fr and nl.
+  The Recap icon is a clock with a back arrow, as in the web player; after a
+  long break the button says "Catch up". Texts in en, de, fr and nl.
+- Recap on TV remotes (Android TV, Tizen): Left and Right step through the
+  slides, OK pauses, Down moves to the buttons and Up or Back returns, Back
+  (Return on Tizen) closes the recap and the film plays on. The recap opens
+  with no button focused.
 - Recap with video (`recapVideo`, `features.recapVideo`, off by default;
   Android, iOS, Android TV): each slide plays its moment of the film on its
   photo from the main stream, capped at 720p, never past the viewer's
@@ -23,6 +28,9 @@
   `loadEYZFlowRecap` and the recap rules are exported.
 - Config: `features.recap` (on when missing), `features.recapVideo` and
   `features.recapSound` (off when missing).
+- Example app: builds with current Flutter (Gradle 9.3.1, Android Gradle
+  Plugin 9.1.1); `EYZFLOW_START_AT`, `EYZFLOW_DRM_AUTHORIZATION`,
+  `EYZFLOW_RECAP_URL` and `EYZFLOW_RECAP_VIDEO` defines and recap fields.
 
 ## 0.9.2
 
