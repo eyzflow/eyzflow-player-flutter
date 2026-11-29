@@ -46,7 +46,7 @@ enum RecapKind {
 }
 
 /// A recap offered now. [button]: the Recap button over the video shows too;
-/// [prominent]: in the accent colour ("Catch up on the story",
+/// [prominent]: in the accent colour ("Catch up",
 /// "Previously").
 @immutable
 final class RecapOffer {
@@ -136,7 +136,7 @@ bool isLongRecapBreak(DateTime? lastWatchedAt, DateTime now) =>
 /// A Recap button outside the player, e.g. next to "Continue watching" on an
 /// app's film page: whether the film's recap is worth offering before
 /// playback starts, by the same rules as the player's own button. Null: no
-/// button; otherwise whether prominently ("Catch up on the story").
+/// button; otherwise whether prominently ("Catch up").
 ({bool prominent})? recapBeforePlay({
   required double position,
   required bool completed,

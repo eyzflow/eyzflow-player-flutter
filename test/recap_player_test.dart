@@ -301,7 +301,7 @@ void main() {
     );
     controller.at(400);
     await tester.pump();
-    expect(find.text('Catch up on the story'), findsOneWidget);
+    expect(find.text('Catch up'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
   });
 

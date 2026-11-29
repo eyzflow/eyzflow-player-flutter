@@ -160,7 +160,7 @@
   "@recapOpen": {
     "description": "Recap: the Recap button's tooltip and the control bar icon's accessibility label."
   },
-  "recapCatchUp": "Catch up on the story",
+  "recapCatchUp": "Catch up",
   "@recapCatchUp": {
     "description": "Recap: the button over the video when the viewer resumes after several days."
   },

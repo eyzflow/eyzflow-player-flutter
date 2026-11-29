@@ -350,7 +350,7 @@ EYZFlowPlayer(
   streamId: film.streamId,
   title: film.title,
   progressSeconds: progress.seconds,
-  lastWatchedAt: progress.lastWatchedAt, // "Catch up on the story" after 3+ days
+  lastWatchedAt: progress.lastWatchedAt, // "Catch up" after 3+ days
   seasonRecap: episode.seasonRecapUrl,    // content API full_film.season_recaps, viewer's language
   recapVideo: true,                       // else the config's features.recapVideo
   onRecapOpen: (recap) => log('recap ${recap.language}, ${recap.slides} slides'),
@@ -365,7 +365,7 @@ EYZFlowPlayer(
   | Film not started, or less than 5 minutes in | No | No |
   | 5 minutes in, with at least 2 slides up to there | Yes | No |
   | Resuming there (`progressSeconds` > 0), first 20 seconds | Yes | Yes ("Recap") |
-  | Resuming 3 or more days after `lastWatchedAt`, first 20 seconds | Yes | Yes, prominently ("Catch up on the story") |
+  | Resuming 3 or more days after `lastWatchedAt`, first 20 seconds | Yes | Yes, prominently ("Catch up") |
   | Start of an episode with a `seasonRecap` (first 5 minutes) | Yes ("Previously") | First 20 seconds, prominently |
   | Film finished (the end, the end screen) | No | No |
   | No recap, during an ad, while casting, under the app's overlay | No | No |
@@ -451,7 +451,7 @@ final offer = await findEYZFlowRecapOffer(
   lastWatchedAt: progress.lastWatchedAt,
   languages: [appLanguage],
 );
-// null: no button. offer.prominent: "Catch up on the story".
+// null: no button. offer.prominent: "Catch up".
 ```
 
 `loadEYZFlowRecap` (the loader), `parseRecapVtt`, `condenseRecapSlides`,

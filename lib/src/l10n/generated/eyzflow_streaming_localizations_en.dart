@@ -154,7 +154,7 @@ class EYZFlowStreamingLocalizationsEn extends EYZFlowStreamingLocalizations {
   String get recapOpen => 'Recap: the story so far';
 
   @override
-  String get recapCatchUp => 'Catch up on the story';
+  String get recapCatchUp => 'Catch up';
 
   @override
   String get recapPreviously => 'Previously';

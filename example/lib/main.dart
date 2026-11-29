@@ -352,7 +352,7 @@ class _LoaderPageState extends State<LoaderPage> {
           _field(
             _lastWatchedDays,
             'Last watched (days ago)',
-            helper: '3 or more: "Catch up on the story" after a resume',
+            helper: '3 or more: "Catch up" after a resume',
             keyboard: TextInputType.number,
           ),
           SwitchListTile(

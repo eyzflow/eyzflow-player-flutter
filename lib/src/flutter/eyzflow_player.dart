@@ -290,7 +290,7 @@ class EYZFlowPlayer extends StatefulWidget {
   final bool? recapSound;
 
   /// When the viewer last watched this film. A resume 3 or more days after it
-  /// shows the Recap button prominently ("Catch up on the story").
+  /// shows the Recap button prominently ("Catch up").
   final DateTime? lastWatchedAt;
 
   /// A recap of the episodes before (the URL of a recap VTT, e.g. the content

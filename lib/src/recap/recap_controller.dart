@@ -462,7 +462,7 @@ final class RecapOfferBeforePlay {
     this.title,
   });
 
-  /// Show it prominently ("Catch up on the story"): last watched 3 or more
+  /// Show it prominently ("Catch up"): last watched 3 or more
   /// days ago.
   final bool prominent;
 

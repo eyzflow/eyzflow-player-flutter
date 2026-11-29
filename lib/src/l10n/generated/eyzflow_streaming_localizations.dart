@@ -360,7 +360,7 @@ abstract class EYZFlowStreamingLocalizations {
   /// Recap: the button over the video when the viewer resumes after several days.
   ///
   /// In en, this message translates to:
-  /// **'Catch up on the story'**
+  /// **'Catch up'**
   String get recapCatchUp;
 
   /// Recap: the button for the season recap (the episodes before) at an episode's start.
