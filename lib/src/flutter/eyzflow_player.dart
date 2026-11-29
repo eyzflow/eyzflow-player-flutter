@@ -88,6 +88,8 @@ class EYZFlowPlayer extends StatefulWidget {
     this.watchProgressStore,
     this.saveWatchProgress = true,
     this.language,
+    this.preferredAudioLanguage,
+    this.preferredSubtitleLanguage,
     this.onLimitReached,
     this.onLicenseError,
     this.onError,
@@ -195,6 +197,19 @@ class EYZFlowPlayer extends StatefulWidget {
   /// the storefront's. Null keeps [eyzflowPlayerLanguage]: the one set with
   /// [setEYZFlowPlayerLanguage], else the device's.
   final String? language;
+
+  /// The audio language to start in when the stream has it (BCP 47, e.g.
+  /// `de`; `de-DE`, `deu` and `ger` match too); otherwise the player's own
+  /// pick. Recap moments play in it as well, and the viewer's audio comes
+  /// back when the recap closes. Read when a stream loads; the viewer can
+  /// still change the audio.
+  final String? preferredAudioLanguage;
+
+  /// Subtitles to show from the start when the stream has them in this
+  /// language (BCP 47, e.g. `de`); otherwise the player's own pick. A choice
+  /// the viewer made in the player before (remembered on the TV) wins. Also
+  /// the recap's first language. Read when a stream loads.
+  final String? preferredSubtitleLanguage;
 
   final ValueChanged<PlaybackLimitError>? onLimitReached;
   final ValueChanged<PlayerLicenseError>? onLicenseError;
@@ -557,10 +572,14 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
     _config = config;
     // The dashboard's theme, or an inline one. Without either the overlay
     // keeps its own look rather than the web player's default purple.
-    _options = PlayerOptions.fromConfig(
-      config,
-      applyTheme: remote != null || w.config?.theme != null,
-    );
+    _options =
+        PlayerOptions.fromConfig(
+          config,
+          applyTheme: remote != null || w.config?.theme != null,
+        ).withPreferredLanguages(
+          audio: w.preferredAudioLanguage,
+          subtitles: w.preferredSubtitleLanguage,
+        );
     _setUpCast(w.enableCast && config.features.chromecast);
     unawaited(_loadRecaps(client));
     final String? storefrontId = w.storefrontId ?? config.drm?.storefrontId;
@@ -624,9 +643,12 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
     if (!w.recap || !_config.features.recap) return;
     final bool own = _picked == null;
     final List<String> languages = recapLanguages(<String?>[
-      // The viewer's subtitle language in the app, then the player's (the
+      // The viewer's subtitle language in the player, the app's subtitle
+      // and audio languages (as on iOS and the web), then the player's (the
       // app's) language.
       getSubtitlePreferenceStoreOrNull()?.languageCode,
+      w.preferredSubtitleLanguage,
+      w.preferredAudioLanguage,
       w.language,
     ]);
     final Future<EYZFlowRecap?> film = loadEYZFlowRecap(

@@ -91,6 +91,8 @@ final class PlayerOptions {
     this.adCountdownSeconds = defaultAdCountdownSeconds,
     this.skipButtons = true,
     this.skipButtonTypes = const PlayerSkipButtonTypes(),
+    this.preferredAudioLanguage,
+    this.preferredSubtitleLanguage,
   });
 
   /// [PlayerConfig.features] and [PlayerConfig.theme] as the app players
@@ -168,6 +170,34 @@ final class PlayerOptions {
   /// (by default all but the closing credits).
   final PlayerSkipButtonTypes skipButtonTypes;
 
+  /// The audio language to start in when the stream has it:
+  /// `EYZFlowPlayer.preferredAudioLanguage`. Recap moments play in it too.
+  final String? preferredAudioLanguage;
+
+  /// The subtitles to show from the start when the stream has them and the
+  /// viewer has not picked subtitles in the player before:
+  /// `EYZFlowPlayer.preferredSubtitleLanguage`.
+  final String? preferredSubtitleLanguage;
+
+  /// These options with the app's audio and subtitle languages.
+  PlayerOptions withPreferredLanguages({String? audio, String? subtitles}) =>
+      PlayerOptions(
+        controlsTheme: controlsTheme,
+        controls: controls,
+        autoHideControls: autoHideControls,
+        captions: captions,
+        loop: loop,
+        pictureInPicture: pictureInPicture,
+        airPlay: airPlay,
+        ads: ads,
+        adCountdown: adCountdown,
+        adCountdownSeconds: adCountdownSeconds,
+        skipButtons: skipButtons,
+        skipButtonTypes: skipButtonTypes,
+        preferredAudioLanguage: audio,
+        preferredSubtitleLanguage: subtitles,
+      );
+
   /// These options with [ads] in place of the config's, e.g. once the
   /// viewer's plan has said whether it plays ads.
   PlayerOptions withAds(PlayerAds? ads) => PlayerOptions(
@@ -183,6 +213,8 @@ final class PlayerOptions {
     adCountdownSeconds: adCountdownSeconds,
     skipButtons: skipButtons,
     skipButtonTypes: skipButtonTypes,
+    preferredAudioLanguage: preferredAudioLanguage,
+    preferredSubtitleLanguage: preferredSubtitleLanguage,
   );
 
   /// These options with the countdown's switch and length changed; the same
@@ -201,6 +233,8 @@ final class PlayerOptions {
         adCountdownSeconds: adCountdownSeconds,
         skipButtons: skipButtons,
         skipButtonTypes: skipButtonTypes,
+        preferredAudioLanguage: preferredAudioLanguage,
+        preferredSubtitleLanguage: preferredSubtitleLanguage,
       );
 
   @override
@@ -217,7 +251,9 @@ final class PlayerOptions {
       other.adCountdown == adCountdown &&
       other.adCountdownSeconds == adCountdownSeconds &&
       other.skipButtons == skipButtons &&
-      other.skipButtonTypes == skipButtonTypes;
+      other.skipButtonTypes == skipButtonTypes &&
+      other.preferredAudioLanguage == preferredAudioLanguage &&
+      other.preferredSubtitleLanguage == preferredSubtitleLanguage;
 
   @override
   int get hashCode => Object.hash(
@@ -233,6 +269,8 @@ final class PlayerOptions {
     adCountdownSeconds,
     skipButtons,
     skipButtonTypes,
+    preferredAudioLanguage,
+    preferredSubtitleLanguage,
   );
 }
 

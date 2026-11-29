@@ -63,6 +63,37 @@ final class _TvController extends _Controller implements VideoplaybackTracks {
   Future<bool> selectTextTrack(int? trackId) async => false;
 }
 
+/// [_Controller] with English and German audio, recording each switch.
+final class _LanguagesController extends _Controller
+    implements VideoplaybackTracks {
+  final List<int> audioSwitches = <int>[];
+
+  @override
+  int? selectedAudioTrackId = 0;
+
+  @override
+  int? selectedTextTrackId;
+
+  @override
+  Future<List<PlayerAudioTrack>> audioTracks() async => const [
+    PlayerAudioTrack(trackId: 0, language: 'en'),
+    PlayerAudioTrack(trackId: 1, language: 'de'),
+  ];
+
+  @override
+  Future<List<PlayerTextTrack>> textTracks() async => const [];
+
+  @override
+  Future<bool> selectAudioTrack(int trackId) async {
+    audioSwitches.add(trackId);
+    selectedAudioTrackId = trackId;
+    return true;
+  }
+
+  @override
+  Future<bool> selectTextTrack(int? trackId) async => true;
+}
+
 /// A player controller the test drives: it records what the player asks of
 /// it and reports what the test emits.
 final class _Controller implements VideoplaybackController {
@@ -133,8 +164,11 @@ void main() {
     required RecapScopeData scope,
     List<PlaybackEvent>? events,
     bool tv = false,
+    _Controller? player,
+    PlayerOptions options = const PlayerOptions(),
   }) async {
-    final _Controller controller = tv ? _TvController() : _Controller();
+    final _Controller controller =
+        player ?? (tv ? _TvController() : _Controller());
     await tester.pumpWidget(
       MaterialApp(
         home: RecapScope(
@@ -149,6 +183,7 @@ void main() {
                 createController: (_) async => controller,
                 onPlaybackEvent: events?.add,
                 useSharedOverlay: tv,
+                options: options,
                 loadSignals: (_) async => const <StreamSignal>[],
               ),
             ),
@@ -345,6 +380,41 @@ void main() {
     await tester.pump();
     expect(events.length, greaterThan(eventsAtOpen));
     expect(events.whereType<PlaybackSeeked>(), isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('the film starts in the app audio language; recap moments play '
+      'in it and the viewer audio comes back after', (tester) async {
+    final List<PlaybackEvent> events = <PlaybackEvent>[];
+    final _LanguagesController controller = _LanguagesController();
+    await mount(
+      tester,
+      events: events,
+      player: controller,
+      options: const PlayerOptions(preferredAudioLanguage: 'deu'),
+      scope: RecapScopeData(film: _recap, resumed: true, video: true),
+    );
+    await tester.pump();
+    // German from the start.
+    expect(controller.audioSwitches, <int>[1]);
+
+    // The viewer picks English, then opens the recap.
+    controller.selectedAudioTrackId = 0;
+    controller.at(399);
+    controller.at(400);
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey<String>('eyzflow-recap-offer')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(controller.audioSwitches, <int>[1, 1]);
+
+    await tester.tap(find.byKey(const ValueKey<String>('eyzflow-recap-close')));
+    await tester.pump();
+    controller.at(400, playing: false);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(controller.audioSwitches, <int>[1, 1, 0]);
+    expect(events.whereType<PlaybackAudioTrackChanged>(), isEmpty);
     await tester.pump(const Duration(seconds: 2));
   });
 

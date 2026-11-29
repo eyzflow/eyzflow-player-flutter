@@ -5,11 +5,13 @@ import '../ads/ad_countdown.dart';
 import '../ads/ad_scheduler.dart';
 import '../ads/ima_ad_driver.dart';
 import '../native/native_video_player.dart';
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kDebugMode;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
+
 import '../core/source.dart';
 import '../cast/cast_track_scope.dart';
 
@@ -34,6 +36,7 @@ import 'player_options.dart';
 import 'player_policy.dart';
 import 'skip_signal_button.dart';
 import 'system_drm_config.dart';
+import 'preferred_languages.dart';
 import 'subtitle_preference_store.dart';
 import 'system_player_tracks.dart';
 import 'watch_progress_recorder.dart';
@@ -226,7 +229,36 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
       );
       _checkpoint(at);
     }
+    if (held != _recapHeld) unawaited(_recapAudio(held));
     _recapHeld = held;
+  }
+
+  /// The recap's moments play in the app's audio language; the viewer's own
+  /// audio comes back when they end. Straight on the player: not the viewer
+  /// switching, so no track event.
+  Future<void> _recapAudio(bool held) async {
+    final VideoplaybackTracks? tracks = _playbackTracks;
+    final String? language = widget.options.preferredAudioLanguage;
+    if (tracks == null) return;
+    try {
+      if (held) {
+        if (language == null) return;
+        final int? before = await selectAudioLanguage(tracks, language);
+        if (!identical(tracks, _playbackTracks)) return;
+        if (_recapHeld) {
+          _audioBeforeRecap = before;
+        } else if (before != null) {
+          // The recap closed while the audio switched.
+          await tracks.selectAudioTrack(before);
+        }
+      } else {
+        final int? before = _audioBeforeRecap;
+        _audioBeforeRecap = null;
+        if (before != null) await tracks.selectAudioTrack(before);
+      }
+    } on Object catch (error) {
+      logPlayback('recap audio failed', error: error);
+    }
   }
 
   bool _reducedMotion() {
@@ -409,6 +441,14 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   var _tickBridged = false;
   var _tracksRequested = false;
 
+  /// Done once the session started in the app's languages; the overlay
+  /// reads the tracks only then, so its menu shows what plays.
+  Completer<void> _languagesSelected = Completer<void>();
+
+  /// The audio the viewer had before the recap's moments switched to the
+  /// app's audio language; switched back when the recap closes.
+  int? _audioBeforeRecap;
+
   @override
   void didUpdateWidget(SystemVideoPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -456,6 +496,8 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     _playbackTracks = null;
     _tickBridged = false;
     _tracksRequested = false;
+    _languagesSelected = Completer<void>();
+    _audioBeforeRecap = null;
     await _start();
   }
 
@@ -535,6 +577,8 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     await session.start();
     if (!mounted || !identical(_session, session)) return;
     final tracks = _playbackTracks;
+    if (tracks != null) await _selectPreferredLanguages(tracks);
+    if (!mounted || !identical(_session, session)) return;
     if (!widget.useSharedOverlay && tracks != null) {
       _detachCastTracks = context
           .getInheritedWidgetOfExactType<CastTrackScope>()
@@ -545,6 +589,31 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     // controller path, so the overlay would never be built.
     if (widget.useSharedOverlay && mounted && identical(_session, session)) {
       setState(() {});
+    }
+  }
+
+  /// The app's audio and subtitle languages, before the overlay reads the
+  /// tracks and before a track handed back from Cast is restored (which
+  /// wins). The subtitles only when subtitles are on and, under the TV
+  /// overlay, the viewer has not picked any in the player before (the
+  /// overlay applies that choice; the native controls never do).
+  Future<void> _selectPreferredLanguages(VideoplaybackTracks tracks) async {
+    final PlayerOptions options = widget.options;
+    final bool viewerPicked =
+        widget.useSharedOverlay &&
+        (getSubtitlePreferenceStoreOrNull()?.hasPreference ?? false);
+    try {
+      await selectPreferredLanguages(
+        tracks,
+        audio: options.preferredAudioLanguage,
+        subtitles: options.captions && !viewerPicked
+            ? options.preferredSubtitleLanguage
+            : null,
+      );
+    } on Object catch (error) {
+      logPlayback('preferred languages failed', error: error);
+    } finally {
+      if (!_languagesSelected.isCompleted) _languagesSelected.complete();
     }
   }
 
@@ -1181,6 +1250,11 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   ) async {
     if (_tracksRequested) return;
     _tracksRequested = true;
+    final Completer<void> selected = _languagesSelected;
+    await selected.future;
+    if (!mounted || bloc.isClosed || !identical(selected, _languagesSelected)) {
+      return;
+    }
     final annotated = await annotateHlsTracks(
       _masterPlaylist(widget.target),
       await tracks.audioTracks(),
