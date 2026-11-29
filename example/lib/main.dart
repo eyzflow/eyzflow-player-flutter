@@ -44,7 +44,9 @@ class _LoaderPageState extends State<LoaderPage> {
   );
   final _title = TextEditingController();
   final _catalogueId = TextEditingController();
-  final _bearer = TextEditingController();
+  final _bearer = TextEditingController(
+    text: const String.fromEnvironment('EYZFLOW_DRM_AUTHORIZATION'),
+  );
   final _storefrontId = TextEditingController(
     text: const String.fromEnvironment('EYZFLOW_STOREFRONT_ID'),
   );
@@ -60,7 +62,9 @@ class _LoaderPageState extends State<LoaderPage> {
   final _apiOrigin = TextEditingController();
   // The EYZFlow Cast receiver (cast-receiver/README.md), published unlisted.
   final _castReceiver = TextEditingController(text: 'A534F914');
-  final _startAt = TextEditingController();
+  final _startAt = TextEditingController(
+    text: const String.fromEnvironment('EYZFLOW_START_AT'),
+  );
   // Stream ids for the end screen: the first is "Up next", the rest the row
   // of films. Empty: no end screen.
   final _endScreenIds = TextEditingController(
