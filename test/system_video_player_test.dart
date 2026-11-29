@@ -10,6 +10,7 @@ import 'package:eyzflow_player/src/bloc/player_controls_bloc.dart';
 import 'package:eyzflow_player/src/bloc/videoplayer_feature_bloc.dart';
 import 'package:eyzflow_player/src/player/player_controls.dart';
 import 'package:eyzflow_player/src/player/player_policy.dart';
+import 'package:eyzflow_player/src/player/subtitle_preference_store.dart';
 import 'package:eyzflow_player/src/player/system_video_player.dart';
 
 const VideoplayerTarget _trailerA = VideoplayerTrailerTarget(
@@ -531,6 +532,60 @@ void main() {
     await tester.pump(const Duration(seconds: 31));
   });
 
+  group('preferred languages under the TV overlay', () {
+    tearDown(resetSubtitlePreferenceStore);
+
+    Future<(PlayerControlsBloc, _LanguagesController)> mount(
+      WidgetTester tester,
+    ) async {
+      final _LanguagesController controller = _LanguagesController();
+      await tester.pumpWidget(
+        _player(
+          target: _trailerA,
+          createController: (VideoplayerTarget target) async => controller,
+          useSharedOverlay: true,
+          options: const PlayerOptions(
+            preferredAudioLanguage: 'ger',
+            preferredSubtitleLanguage: 'de-DE',
+          ),
+        ),
+      );
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+      final PlayerControlsBloc bloc = tester
+          .element(find.byType(PlayerControls))
+          .read<PlayerControlsBloc>();
+      return (bloc, controller);
+    }
+
+    testWidgets('start in German with the full German subtitles, and the '
+        'menu shows them', (tester) async {
+      setupSubtitlePreferenceStore(store: SubtitlePreferenceStore());
+      final (PlayerControlsBloc bloc, _LanguagesController controller) =
+          await mount(tester);
+      expect(controller.switches.take(2), <String>['audio 1', 'text 11']);
+      expect(bloc.state.selectedAudioTrackId, 1);
+      expect(bloc.state.selectedTextTrackId, 11);
+      expect(bloc.state.forcedTextTrackId, isNull);
+      await tester.pump(const Duration(seconds: 31));
+    });
+
+    testWidgets('the viewer\'s remembered subtitle choice wins', (
+      tester,
+    ) async {
+      setupSubtitlePreferenceStore(
+        store: SubtitlePreferenceStore()..remember('en'),
+      );
+      final (PlayerControlsBloc bloc, _LanguagesController controller) =
+          await mount(tester);
+      expect(controller.switches, isNot(contains('text 11')));
+      expect(bloc.state.selectedAudioTrackId, 1);
+      expect(bloc.state.selectedTextTrackId, 12);
+      await tester.pump(const Duration(seconds: 31));
+    });
+  });
+
   testWidgets('flipping useSharedOverlay rebuilds the controller', (
     tester,
   ) async {
@@ -915,7 +970,7 @@ void main() {
 
 /// A controller that also answers track questions, so overlay mode can be
 /// exercised without a platform view.
-final class _TrackingController
+class _TrackingController
     implements VideoplaybackController, VideoplaybackTracks {
   var playCount = 0;
   var pauseCount = 0;
@@ -988,11 +1043,50 @@ final class _TrackingController
   Future<bool> selectTextTrack(int? trackId) async => true;
 }
 
+/// English and German audio; German subtitles as a forced and a full
+/// track. A switch changes the selected ids, as the real players do.
+final class _LanguagesController extends _TrackingController {
+  _LanguagesController() {
+    selectedAudioTrackId = 0;
+  }
+
+  final List<String> switches = <String>[];
+
+  @override
+  Future<List<PlayerAudioTrack>> audioTracks() async =>
+      const <PlayerAudioTrack>[
+        PlayerAudioTrack(trackId: 0, language: 'en'),
+        PlayerAudioTrack(trackId: 1, language: 'de'),
+      ];
+
+  @override
+  Future<List<PlayerTextTrack>> textTracks() async => const <PlayerTextTrack>[
+    PlayerTextTrack(trackId: 10, language: 'de', forced: true),
+    PlayerTextTrack(trackId: 11, language: 'de'),
+    PlayerTextTrack(trackId: 12, language: 'en'),
+  ];
+
+  @override
+  Future<bool> selectAudioTrack(int trackId) async {
+    switches.add('audio $trackId');
+    selectedAudioTrackId = trackId;
+    return true;
+  }
+
+  @override
+  Future<bool> selectTextTrack(int? trackId) async {
+    switches.add('text $trackId');
+    selectedTextTrackId = trackId;
+    return true;
+  }
+}
+
 Widget _player({
   required VideoplayerTarget target,
   required VideoplaybackControllerFactory createController,
   bool useSharedOverlay = false,
   PlaybackEventCallback? onPlaybackEvent,
+  PlayerOptions options = const PlayerOptions(),
 }) => MaterialApp(
   home: Scaffold(
     body: BlocProvider(
@@ -1002,6 +1096,7 @@ Widget _player({
         createController: createController,
         useSharedOverlay: useSharedOverlay,
         onPlaybackEvent: onPlaybackEvent,
+        options: options,
       ),
     ),
   ),

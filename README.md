@@ -38,6 +38,8 @@ Navigator.of(context).push(MaterialPageRoute<void>(
     saveWatchProgress: true,                  // optional: see Watch progress
     watchProgressStore: myWatchHistory,       // optional: the app's own store
     language: 'de',                           // optional: en, de, fr, nl
+    preferredAudioLanguage: 'de',             // optional: start in German audio when the stream has it
+    preferredSubtitleLanguage: 'de',          // optional: German subtitles from the start, when there
     onLimitReached: (limit) => …,             // STREAM_LIMIT, DEVICE_LIMIT, …
     onLicenseError: (error) => …,             // PLAYER_KEY_INVALID, …
     onPlaybackEvent: (event) => …,            // the host's own analytics
@@ -407,7 +409,9 @@ EYZFlowPlayer(
   gives way once a frame of the moment plays. The surface is moved onto the
   photo, not transformed (platform views do not follow transforms), so the
   front photo rests untilted under it. Quality is capped at 720p meanwhile;
-  closing puts the film back where the viewer was, with its volume. While a
+  closing puts the film back where the viewer was, with its volume. The
+  moments play in `preferredAudioLanguage` when the stream has it, and the
+  viewer's own audio comes back when the recap closes. While a
   moment plays nothing counts as watching: no watch progress, beats,
   royalty seconds, signals, `onPlaybackEvent` or ad breaks. Stills stay for a
   season recap, a slide without its own `#t`, a stream with ads, reduced
@@ -420,8 +424,9 @@ EYZFlowPlayer(
     in the recap's header toggles it; the viewer's choice is kept on the
     device (`SharedPreferences`, `eyzflow-recap-sound`) and wins over the
     default.
-- **Language:** the viewer's subtitle language in the app (the remembered
-  subtitle choice), then the player's `language`, then the device's
+- **Language:** the viewer's remembered subtitle choice in the player, then
+  `preferredSubtitleLanguage`, then `preferredAudioLanguage`, then the
+  player's `language`, then the device's
   languages, else the first one listed. The recap's buttons follow the
   recap's own language (en, de, fr, nl).
 - **None:** a stream without a recap (a 404, anything that cannot be read)

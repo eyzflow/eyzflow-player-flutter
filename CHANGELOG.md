@@ -1,3 +1,17 @@
+## 0.11.0
+
+- `EYZFlowPlayer(preferredAudioLanguage:, preferredSubtitleLanguage:)`
+  (EYF-539), as in the web and iOS players: the film starts in the app's
+  audio language and with its subtitles when the stream has them (`de`,
+  `de-DE`, `deu` and `ger` all match), on Android, iOS, Android TV and Tizen.
+  A subtitle choice the viewer made in the player before still wins, as does
+  what the TV played when casting hands back; the viewer can still switch.
+  Neither counts as the viewer's choice: nothing is remembered, no track
+  event is reported.
+- Recap video moments play in `preferredAudioLanguage`; the viewer's own
+  audio comes back when the recap closes. The recap's language now also
+  follows both options, after the viewer's remembered subtitle choice.
+
 ## 0.10.0
 
 - Recap (EYF-537, from web player 0.13.0): a stream's recap from

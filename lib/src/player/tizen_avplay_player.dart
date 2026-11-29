@@ -37,6 +37,7 @@ import 'playback_target.dart';
 import 'subtitle_preference_store.dart';
 import 'player_controls.dart';
 import 'player_options.dart';
+import 'preferred_languages.dart';
 import 'watch_progress_recorder.dart';
 import 'player_log.dart';
 import 'player_policy.dart';
@@ -474,8 +475,32 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
       if (!mounted || !identical(_session, session)) return;
     }
     await session.start();
+    if (!mounted || !identical(_session, session)) return;
+    // Before the overlay reads the tracks, so its menu shows what plays.
+    final VideoplaybackTracks? tracks = _playbackTracks;
+    if (tracks != null) await _selectPreferredLanguages(tracks);
     if (mounted && identical(_session, session)) {
       setState(() => _ready = true);
+    }
+  }
+
+  /// The app's audio and subtitle languages. The subtitles only when the
+  /// overlay offers them and the viewer has not picked any in the player
+  /// before (that choice wins).
+  Future<void> _selectPreferredLanguages(VideoplaybackTracks tracks) async {
+    final PlayerOptions options = widget.options;
+    final bool viewerPicked =
+        getSubtitlePreferenceStoreOrNull()?.hasPreference ?? false;
+    try {
+      await selectPreferredLanguages(
+        tracks,
+        audio: options.preferredAudioLanguage,
+        subtitles: options.captions && !viewerPicked
+            ? options.preferredSubtitleLanguage
+            : null,
+      );
+    } on Object catch (error) {
+      logPlayback('preferred languages failed', error: error);
     }
   }
 
