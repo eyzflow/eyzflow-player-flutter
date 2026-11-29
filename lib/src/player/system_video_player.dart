@@ -27,6 +27,7 @@ import 'hls_renditions.dart';
 import 'playback_event.dart';
 import 'playback_event_emitter.dart';
 import 'playback_target.dart';
+import 'player_chrome.dart';
 import 'player_controls.dart';
 import 'player_log.dart';
 import 'player_options.dart';
@@ -189,9 +190,14 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     unawaited(_start());
   }
 
+  /// The view's shared Close button, told to step aside while the recap
+  /// covers the screen.
+  ValueNotifier<bool>? _chromeCover;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _chromeCover = PlayerChromeCover.maybeOf(context);
     _recap.scope = RecapScope.maybeOf(context);
   }
 
@@ -264,6 +270,10 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
       _recapShow = RecapShow(session: session, sound: session.sound);
     }
     _syncRecapButton();
+    // Not during a build: the view rebuilds its Close button on it.
+    final ValueNotifier<bool>? cover = _chromeCover;
+    final bool open = _recap.isOpen;
+    scheduleMicrotask(() => cover?.value = open);
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
       SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -857,6 +867,14 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   @override
   void dispose() {
     _request++;
+    final ValueNotifier<bool>? cover = _chromeCover;
+    scheduleMicrotask(() {
+      try {
+        cover?.value = false;
+      } on FlutterError {
+        // The view went away with the player.
+      }
+    });
     _recap.removeListener(_onRecapChanged);
     _recap.dispose();
     _recapShow?.dispose();

@@ -10,6 +10,7 @@ import 'core/source.dart';
 import 'bloc/videoplayer_feature_bloc.dart';
 import 'player/default_player_builder.dart';
 import 'player/platform_detector.dart';
+import 'player/player_chrome.dart';
 import 'player/playback_event.dart';
 import 'player/player_loading_indicator.dart';
 import 'player/watch_progress_recorder.dart';
@@ -149,6 +150,9 @@ class _FullscreenScope extends StatefulWidget {
 class _FullscreenScopeState extends State<_FullscreenScope> {
   late final bool _lockedLandscape;
 
+  /// Whether the player covers the screen (the recap): no shared Close.
+  final ValueNotifier<bool> _covered = ValueNotifier<bool>(false);
+
   @override
   void initState() {
     super.initState();
@@ -171,6 +175,7 @@ class _FullscreenScopeState extends State<_FullscreenScope> {
       unawaited(SystemChrome.setPreferredOrientations(const []));
     }
     unawaited(_setSystemUiMode(false));
+    _covered.dispose();
     super.dispose();
   }
 
@@ -223,7 +228,8 @@ class _FullscreenScopeState extends State<_FullscreenScope> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) =>
+      PlayerChromeCover(covered: _covered, child: widget.child);
 }
 
 class _VideoplayerFeatureContent extends StatelessWidget {
@@ -333,10 +339,18 @@ class _VideoplayerFeatureContent extends StatelessWidget {
                 Positioned(
                   top: MediaQuery.paddingOf(context).top + 8,
                   left: 8,
-                  child: IconButton(
-                    onPressed: () => _closePlayer(context, onCloseRequested),
-                    icon: const Icon(Icons.close, color: Colors.white),
-                    tooltip: streamingL10n.closePlayer,
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable:
+                        PlayerChromeCover.maybeOf(context) ??
+                        ValueNotifier<bool>(false),
+                    builder: (BuildContext context, bool covered, _) => covered
+                        ? const SizedBox.shrink()
+                        : IconButton(
+                            onPressed: () =>
+                                _closePlayer(context, onCloseRequested),
+                            icon: const Icon(Icons.close, color: Colors.white),
+                            tooltip: streamingL10n.closePlayer,
+                          ),
                   ),
                 ),
             ],
