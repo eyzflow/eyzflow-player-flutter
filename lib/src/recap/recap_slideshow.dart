@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -18,7 +18,10 @@ final class RecapShow extends ChangeNotifier {
   RecapShow({required this.session, required bool sound})
     // ignore: prefer_initializing_formals
     : _sound = sound,
-      surfaceRect = ValueNotifier<Rect?>(session.video ? _offScreen : null);
+      // Out of sight from the start, also with stills: a native video view
+      // left under the slideshow makes Flutter draw two layers around it
+      // every frame, which halves the frame rate on a TV.
+      surfaceRect = ValueNotifier<Rect?>(_offScreen);
 
   /// Out of sight before the first moment: card-sized, so a viewport-based
   /// quality cap does not drop to the lowest rendition.
@@ -41,8 +44,8 @@ final class RecapShow extends ChangeNotifier {
   bool _momentShowing = false;
   bool get momentShowing => _momentShowing;
 
-  /// Where the film's surface goes (recap with video): the front photo while
-  /// a moment is ready, else out of sight. Null outside recap video.
+  /// Where the film's surface goes: the front photo while a moment is ready
+  /// (recap with video), else out of sight.
   final ValueNotifier<Rect?> surfaceRect;
 
   bool _disposed = false;
@@ -579,25 +582,115 @@ class _Glow extends StatelessWidget {
                 return OverflowBox(
                   maxWidth: size.width * 1.2,
                   maxHeight: size.height * 1.2,
-                  child: ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 40, sigmaY: 40),
-                    child: ColorFiltered(
-                      colorFilter: const ColorFilter.matrix(_dimSaturate),
-                      child: Image.network(
-                        url.toString(),
-                        fit: BoxFit.cover,
-                        width: size.width * 1.2,
-                        height: size.height * 1.2,
-                        gaplessPlayback: true,
-                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                      ),
-                    ),
+                  child: _BlurredPicture(
+                    url: url,
+                    width: size.width * 1.2,
+                    height: size.height * 1.2,
                   ),
                 );
               },
             ),
     );
   }
+}
+
+/// The glow's picture, blurred once per slide into a small image that is
+/// then only stretched over the screen. A blur filter on the full-size
+/// picture looks the same but is computed again on every frame (Impeller
+/// keeps no raster cache), which a TV's GPU cannot keep up with.
+class _BlurredPicture extends StatefulWidget {
+  const _BlurredPicture({
+    required this.url,
+    required this.width,
+    required this.height,
+  });
+
+  final Uri url;
+  final double width;
+  final double height;
+
+  @override
+  State<_BlurredPicture> createState() => _BlurredPictureState();
+}
+
+class _BlurredPictureState extends State<_BlurredPicture> {
+  /// The small image's width; the full-size blur of 48 px over a screen
+  /// about 1900 px wide is about 4 px at this size.
+  static const int _width = 192;
+  static const double _sigma = 4;
+
+  ui.Image? _blurred;
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_stream == null) _load();
+  }
+
+  void _load() {
+    final ImageStream stream = ResizeImage(
+      NetworkImage(widget.url.toString()),
+      width: _width,
+      policy: ResizeImagePolicy.fit,
+    ).resolve(createLocalImageConfiguration(context));
+    final ImageStreamListener listener = ImageStreamListener(
+      (ImageInfo info, bool _) => _blur(info.image),
+      onError: (Object _, StackTrace? _) {},
+    );
+    stream.addListener(listener);
+    _stream = stream;
+    _listener = listener;
+  }
+
+  Future<void> _blur(ui.Image source) async {
+    final double w = source.width.toDouble();
+    final double h = source.height.toDouble();
+    final ui.PictureRecorder recorder = ui.PictureRecorder();
+    final Canvas canvas = Canvas(recorder);
+    canvas.drawImage(
+      source,
+      Offset.zero,
+      Paint()
+        ..imageFilter = ui.ImageFilter.blur(
+          sigmaX: _sigma,
+          sigmaY: _sigma,
+          tileMode: TileMode.clamp,
+        )
+        ..colorFilter = const ColorFilter.matrix(_dimSaturate)
+        ..filterQuality = FilterQuality.medium,
+    );
+    final ui.Image blurred = await recorder.endRecording().toImage(
+      w.round(),
+      h.round(),
+    );
+    if (!mounted) {
+      blurred.dispose();
+      return;
+    }
+    setState(() {
+      _blurred?.dispose();
+      _blurred = blurred;
+    });
+  }
+
+  @override
+  void dispose() {
+    final ImageStreamListener? listener = _listener;
+    if (listener != null) _stream?.removeListener(listener);
+    _blurred?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RawImage(
+    image: _blurred,
+    width: widget.width,
+    height: widget.height,
+    fit: BoxFit.cover,
+    filterQuality: FilterQuality.medium,
+  );
 }
 
 /// brightness(0.5) saturate(1.25), as one matrix.

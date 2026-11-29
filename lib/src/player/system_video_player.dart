@@ -944,7 +944,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
       below: show != null && show.session.video
           ? RecapBackdrop(show: show, theme: widget.options.controlsTheme)
           : null,
-      surfaceRect: show?.session.video ?? false ? show!.surfaceRect : null,
+      surfaceRect: show?.surfaceRect,
       signal: _signals,
       facts: _facts,
       inAdBreak: inAdBreak,
