@@ -1,4 +1,4 @@
-## Unreleased
+## 0.12.0
 
 - Episodes (EYF-559, from web player 0.14.0, EYF-557): on an episode
   (`EYZFlowFilm(catalogueId)` with a storefront) the player finds the

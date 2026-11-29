@@ -112,7 +112,7 @@ class _EpisodesPanelState extends State<EpisodesPanel> {
     _reveal(target);
   }
 
-  double get _itemExtent => widget.remote ? 132 : 104;
+  double get _itemExtent => widget.remote ? 156 : 104;
 
   void _reveal(int index) {
     if (!_scroll.hasClients) return;
