@@ -49,7 +49,7 @@ final class RecapOverlayButton: UIButton {
             configuration = Self.filledConfiguration()
         #endif
         configuration.image = UIImage(
-            systemName: "text.book.closed",
+            systemName: "clock.arrow.circlepath",
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
         )
         configuration.baseForegroundColor = .white

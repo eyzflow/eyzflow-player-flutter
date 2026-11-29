@@ -1652,7 +1652,7 @@ class _RecapOfferButtonState extends State<RecapOfferButton>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(Icons.auto_stories_rounded, color: ink, size: 18),
+              Icon(Icons.history_rounded, color: ink, size: 18),
               const SizedBox(width: 8),
               Text(
                 widget.label,

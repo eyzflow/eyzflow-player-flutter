@@ -1292,7 +1292,7 @@ class _BottomBar extends StatelessWidget {
                       _FocusIconButton(
                         key: const Key('player_controls_recap'),
                         focusNode: nodes.recap,
-                        icon: Icons.auto_stories_rounded,
+                        icon: Icons.history_rounded,
                         semanticLabel: recap.tooltip,
                         onPressed: recap.onOpen,
                         onFocused: () => _focusMoved(bloc),
