@@ -6,6 +6,7 @@ import '../ads/ad_scheduler.dart';
 import '../ads/ima_ad_driver.dart';
 import '../native/native_video_player.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kDebugMode;
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
@@ -16,12 +17,17 @@ import '../bloc/player_controls_bloc.dart';
 import '../bloc/videoplayer_feature_bloc.dart';
 import '../end_screen/end_screen.dart' show PlayerOverlayControls;
 import '../end_screen/end_screen_view.dart';
+import '../recap/recap_controller.dart';
+import '../recap/recap_moments.dart';
+import '../recap/recap_rules.dart';
+import '../recap/recap_slideshow.dart';
 import '../signals/stream_signals.dart';
 import 'ad_countdown_notice.dart';
 import 'hls_renditions.dart';
 import 'playback_event.dart';
 import 'playback_event_emitter.dart';
 import 'playback_target.dart';
+import 'player_chrome.dart';
 import 'player_controls.dart';
 import 'player_log.dart';
 import 'player_options.dart';
@@ -126,6 +132,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   StreamSubscription<AndroidPlaybackEvent>? _androidEvents;
   StreamSubscription<bool>? _pipEvents;
   StreamSubscription<Duration>? _castRequests;
+  StreamSubscription<void>? _recapRequests;
 
   /// Ads for the current session, when the config has an ad tag.
   AdBreakScheduler? _ads;
@@ -149,17 +156,200 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   /// Whether the overlay layer shows something: the skip button stays away.
   final PlayerOverlayState _overlay = PlayerOverlayState();
 
+  /// The recap: whether one is offered, and the one open.
+  late final RecapController _recap = RecapController(
+    host: _SystemRecapHost(this),
+    reducedMotion: _reducedMotion,
+  )..addListener(_onRecapChanged);
+
+  /// The open recap's slideshow state.
+  RecapShow? _recapShow;
+
+  /// While a recap moment plays: nothing counts as watching.
+  bool _recapHeld = false;
+
+  /// The recap's moments of the film, on this player (recap with video).
+  late final RecapMoments _recapMoments = RecapMoments(
+    controller: () => _playback,
+    hold: _holdForRecap,
+    volume: () => _nativeController?.volume ?? 1,
+    setVolume: (double volume) =>
+        _nativeController?.setVolume(volume) ?? Future<void>.value(),
+    capQuality: _capRecapQuality,
+    seekExact: (Duration position) {
+      final VideoplaybackController? playback = _playback;
+      if (playback == null) return Future<void>.value();
+      return playback is _SystemPlayerController
+          ? playback.seekNotBefore(position)
+          : playback.seekTo(position);
+    },
+  );
+
+  /// The TV's Recap button over the video, focusable while the controls are
+  /// hidden.
+  final FocusNode _recapOfferNode = FocusNode(debugLabel: 'recap.offer');
+
   @override
   void initState() {
     super.initState();
     _overlay.addListener(_onOverlayChanged);
+    _signals.addListener(_feedRecap);
     unawaited(_start());
+  }
+
+  /// The view's shared Close button, told to step aside while the recap
+  /// covers the screen.
+  ValueNotifier<bool>? _chromeCover;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _chromeCover = PlayerChromeCover.maybeOf(context);
+    _recap.scope = RecapScope.maybeOf(context);
+  }
+
+  /// Holds playback reporting for the recap's moments, or lets it go. The
+  /// reporting sees the film paused at the viewer's position first, so not a
+  /// second of the moments counts as watched, whenever the player's own
+  /// pause report comes.
+  void _holdForRecap(bool held) {
+    if (held && !_recapHeld) {
+      final Duration at = Duration(
+        milliseconds: (_recap.viewerPosition * 1000).round(),
+      );
+      _events?.tick(
+        VideoplaybackValue(
+          position: at,
+          duration: _playback?.value.duration,
+          isPaused: true,
+        ),
+      );
+      _checkpoint(at);
+    }
+    _recapHeld = held;
+  }
+
+  bool _reducedMotion() {
+    final features =
+        WidgetsBinding.instance.platformDispatcher.accessibilityFeatures;
+    return features.disableAnimations ||
+        features.reduceMotion ||
+        (mounted && (MediaQuery.maybeDisableAnimationsOf(context) ?? false));
+  }
+
+  /// What the recap needs to know to offer itself, from the latest facts.
+  void _feedRecap() {
+    if (!mounted || _recapHeld) return;
+    final PlaybackFacts facts = _facts.value;
+    final StreamSignal? signal = _signals.value;
+    final NativeVideoPlayerController? native = _nativeController;
+    _recap.update(
+      position: facts.position == null
+          ? null
+          : facts.position!.inMilliseconds / 1000,
+      playing: facts.playing,
+      finished: facts.atEnd,
+      blocked:
+          (_ads?.inBreak ?? false) ||
+          (_ads?.adPlaying ?? false) ||
+          _overlay.active ||
+          (native?.isAirplayConnected ?? false) ||
+          (native?.isPipEnabled ?? false) ||
+          // The TV overlay switched off: nowhere to offer it.
+          (widget.useSharedOverlay && !widget.options.controls),
+      skipShowing:
+          widget.options.skipButtons &&
+          !_overlay.active &&
+          signal != null &&
+          widget.options.skipButtonTypes.allows(signal.type),
+      ads: widget.options.ads != null,
+    );
+  }
+
+  void _onRecapChanged() {
+    if (!mounted) return;
+    final RecapSession? session = _recap.session;
+    if (session == null && _recapShow != null) {
+      _recapShow!.dispose();
+      _recapShow = null;
+    } else if (session != null && !identical(_recapShow?.session, session)) {
+      _recapShow?.dispose();
+      _recapShow = RecapShow(session: session, sound: session.sound);
+    }
+    _syncRecapButton();
+    // Not during a build: the view rebuilds its Close button on it.
+    final ValueNotifier<bool>? cover = _chromeCover;
+    final bool open = _recap.isOpen;
+    scheduleMicrotask(() => cover?.value = open);
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      setState(() {});
+    }
+  }
+
+  /// The Recap icon in the native control bar (phones and tablets).
+  void _syncRecapButton() {
+    if (widget.useSharedOverlay) return;
+    final NativeVideoPlayerController? native = _nativeController;
+    if (native == null) return;
+    final RecapOffer? offer = _recap.offer;
+    unawaited(
+      native.setRecapButtonVisible(
+        offer != null && !_recap.isOpen,
+        label: offer == null ? null : _recap.labelsFor(offer).tooltip,
+      ),
+    );
+  }
+
+  void _recapWillOpen() {
+    final NativeVideoPlayerController? native = _nativeController;
+    if (native != null && native.isFullScreen) {
+      unawaited(native.exitFullScreen());
+    }
+    if (!widget.useSharedOverlay) {
+      unawaited(native?.setShowNativeControls(false));
+    }
+    _syncCastButton();
+  }
+
+  void _recapDidClose() {
+    if (!widget.useSharedOverlay) {
+      unawaited(_nativeController?.setShowNativeControls(true));
+    }
+    _syncCastButton();
+    _feedRecap();
+  }
+
+  /// Caps the picture at 720p while the recap plays moments, or lifts it.
+  Future<void> _capRecapQuality(bool capped) async {
+    final NativeVideoPlayerController? native = _nativeController;
+    if (native == null) return;
+    try {
+      await native.setQuality(
+        capped
+            ? const NativeVideoPlayerQuality(
+                label: 'Recap',
+                url: '',
+                width: recapVideoMaxHeight * 16 ~/ 9,
+                height: recapVideoMaxHeight,
+              )
+            : NativeVideoPlayerQuality.auto(),
+      );
+    } on Object catch (error) {
+      // Not HLS, or the platform cannot cap: the moments play as they are.
+      logPlayback('recap quality cap failed', error: error);
+    }
   }
 
   void _onOverlayChanged() {
     if (!mounted) return;
     setState(() {});
     _syncCastButton();
+    _feedRecap();
     // AVKit's (and Android's) native full screen covers everything Flutter
     // draws: the end screen or the app's overlay would show behind it. Leave
     // it, so the viewer sees them.
@@ -171,6 +361,11 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
 
   void _checkpoint([Duration? position]) {
     final recorder = _sessionRecorder;
+    // During a recap moment the film stands elsewhere: the viewer's own
+    // position is what counts.
+    if (_recapHeld) {
+      position = Duration(milliseconds: (_recap.viewerPosition * 1000).round());
+    }
     final latest =
         position ??
         _nativeController?.currentPosition ??
@@ -190,9 +385,11 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     unawaited(_androidEvents?.cancel());
     unawaited(_pipEvents?.cancel());
     unawaited(_castRequests?.cancel());
+    unawaited(_recapRequests?.cancel());
     _androidEvents = null;
     _pipEvents = null;
     _castRequests = null;
+    _recapRequests = null;
     final native = _nativeController;
     _nativeController = null;
     if (native != null) {
@@ -283,6 +480,8 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
       ..position(null)
       ..signals = const <StreamSignal>[];
     _facts.value = const PlaybackFacts();
+    _recap.abandon();
+    _recap.reset();
     unawaited(
       markers.then((HlsMarkers found) {
         if (mounted && identical(_events, events)) {
@@ -298,11 +497,15 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
       onFailure: _fail,
       onProgress: recorder == null
           ? null
-          : (Duration position, Duration duration) =>
-                recorder.report(position, duration: duration),
+          : (Duration position, Duration duration) {
+              if (_recapHeld) return;
+              recorder.report(position, duration: duration);
+            },
       onInitialized: (VideoplaybackValue value) =>
           events.ready(position: value.position, duration: value.duration),
       onValue: (VideoplaybackValue value) {
+        // A recap moment plays: no events, ads, signals or end screen.
+        if (_recapHeld) return;
         events.tick(value);
         final Duration? position = value.position;
         if (ads != null && position != null && !value.isCompleted) {
@@ -316,6 +519,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
           playing: value.isPlaying,
           ended: value.isCompleted,
         );
+        _feedRecap();
       },
       // Android: the pre-roll plays before the content player loads (below).
       beforePlay: _prerollBeforeLoad ? null : ads?.beforeContent,
@@ -457,6 +661,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   void _onAdsChanged() {
     if (mounted) setState(() {});
     _syncCastButton();
+    _feedRecap();
     _updateAdCountdown(_lastValue, jumped: false);
   }
 
@@ -466,6 +671,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   /// shrink the video into a corner).
   bool get _castButtonShown =>
       widget._showsCast &&
+      !_recap.isOpen &&
       !(defaultTargetPlatform == TargetPlatform.iOS &&
           ((_ads?.inBreak ?? false) || _overlay.active));
 
@@ -603,6 +809,11 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     if (widget._showsCast) {
       unawaited(nativeController.setCastButtonVisible(_castButtonShown));
     }
+    _recapRequests = nativeController.recapRequests.listen((_) {
+      if (!mounted || !identical(_nativeController, nativeController)) return;
+      final RecapOffer? offer = _recap.offer;
+      if (offer != null) unawaited(_recap.open(offer.kind));
+    });
     _pipEvents = nativeController.isPipEnabledStream.listen((enabled) {
       if (!mounted || !identical(_nativeController, nativeController)) return;
       context.read<VideoplayerFeatureBloc>().add(
@@ -663,6 +874,20 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   @override
   void dispose() {
     _request++;
+    final ValueNotifier<bool>? cover = _chromeCover;
+    scheduleMicrotask(() {
+      try {
+        cover?.value = false;
+      } on FlutterError {
+        // The view went away with the player.
+      }
+    });
+    _recap.removeListener(_onRecapChanged);
+    _recap.dispose();
+    _recapShow?.dispose();
+    _recapShow = null;
+    _recapOfferNode.dispose();
+    _signals.removeListener(_feedRecap);
     _signals.dispose();
     _overlay.removeListener(_onOverlayChanged);
     _overlay.dispose();
@@ -711,8 +936,15 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     // The surface with the end screen or the app's overlay over it; it can
     // shrink the surface into a corner. Always present, so the platform view
     // keeps its place in the tree.
+    final RecapShow? show = _recapShow;
     final Widget layered = PlayerOverlayLayer(
       surface: surface,
+      // Recap with video: the backdrop under the surface, which lies on the
+      // front photo.
+      below: show != null && show.session.video
+          ? RecapBackdrop(show: show, theme: widget.options.controlsTheme)
+          : null,
+      surfaceRect: show?.surfaceRect,
       signal: _signals,
       facts: _facts,
       inAdBreak: inAdBreak,
@@ -748,6 +980,24 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
           )
         : null;
 
+    final Widget? slideshow = show == null
+        ? null
+        : RecapSlideshow(
+            key: ValueKey<RecapShow>(show),
+            show: show,
+            onClose: () => unawaited(_recap.close()),
+            moments: show.session.video ? _recapMoments : null,
+            theme: widget.options.controlsTheme,
+            remote: widget.useSharedOverlay,
+            viewerPosition: _recap.viewerPosition,
+            onSoundChanged: _recap.soundChanged,
+          );
+    final RecapOffer? offer = _recap.offer;
+    final Widget? recapButton =
+        offer != null && offer.button && show == null && !inAdBreak
+        ? _recapOfferButton(offer)
+        : null;
+
     if (!widget.useSharedOverlay) {
       // The Cast button is native (over AVKit's controls on iOS, on the
       // fullscreen route on Android). One Stack from the first frame, surface
@@ -763,8 +1013,10 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
               theme: widget.options.controlsTheme,
               types: widget.options.skipButtonTypes,
             ),
+          ?recapButton,
           ?adLayer,
           ?countdown,
+          ?slideshow,
         ],
       );
     }
@@ -789,7 +1041,22 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
           ),
         ?countdown,
         ?adLayer,
+        ?slideshow,
       ],
+    );
+  }
+
+  /// The Recap button over the video, shaped like the skip button. On TV it
+  /// takes the remote's focus while the controls are hidden.
+  Widget _recapOfferButton(RecapOffer offer) {
+    final ({String label, String tooltip}) labels = _recap.labelsFor(offer);
+    return RecapOfferButton(
+      key: ValueKey<RecapOffer>(offer),
+      label: labels.label,
+      tooltip: labels.tooltip,
+      prominent: offer.prominent,
+      theme: widget.options.controlsTheme,
+      onPressed: () => unawaited(_recap.open(offer.kind)),
     );
   }
 
@@ -822,7 +1089,24 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
         onSkipSignal: _skipSignal,
         skipButton: widget.options.skipButtons && !_overlay.active,
         skipButtonTypes: widget.options.skipButtonTypes,
+        recap: _tvRecapEntry(),
+        suspended: _recap.isOpen,
       ),
+    );
+  }
+
+  /// The Recap button in the TV controls' bottom row, and over the video
+  /// while they are hidden.
+  PlayerControlsRecap? _tvRecapEntry() {
+    final RecapOffer? offer = _recap.offer;
+    if (offer == null || _recap.isOpen) return null;
+    final ({String label, String tooltip}) labels = _recap.labelsFor(offer);
+    return PlayerControlsRecap(
+      label: labels.label,
+      tooltip: labels.tooltip,
+      button: offer.button,
+      prominent: offer.prominent,
+      onOpen: () => unawaited(_recap.open(offer.kind)),
     );
   }
 
@@ -869,7 +1153,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     _tickBridged = true;
     var playing = false;
     playback.addListener((VideoplaybackValue value) {
-      if (bloc.isClosed) return;
+      if (bloc.isClosed || _recapHeld) return;
       if (value.isPlaying) {
         playing = true;
       } else if (value.isPaused ||
@@ -911,6 +1195,37 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
       ),
     );
   }
+}
+
+/// What the recap may do with [SystemVideoPlayer]'s film.
+final class _SystemRecapHost implements RecapPlaybackHost {
+  _SystemRecapHost(this._player);
+
+  final _SystemVideoPlayerState _player;
+
+  @override
+  double? get position {
+    final Duration? at =
+        _player._nativeController?.currentPosition ??
+        _player._playback?.value.position;
+    return at == null ? null : at.inMilliseconds / 1000;
+  }
+
+  @override
+  Future<void> pause() => _player._playback?.pause() ?? Future<void>.value();
+
+  @override
+  Future<void> play() => _player._playback?.play() ?? Future<void>.value();
+
+  @override
+  void recapWillOpen() => _player._recapWillOpen();
+
+  @override
+  void recapDidClose() => _player._recapDidClose();
+
+  @override
+  RecapMomentPlayer? get moments =>
+      _player._playback == null ? null : _player._recapMoments;
 }
 
 /// What [SystemVideoPlayer] gives an ads driver: the tag, and the content

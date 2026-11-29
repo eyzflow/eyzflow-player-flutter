@@ -695,6 +695,8 @@ import QuartzCore
             handleSetEmbeddedTextScale(call: call, result: result)
         case "setCastButtonVisible":
             handleSetCastButtonVisible(call: call, result: result)
+        case "setRecapButtonVisible":
+            handleSetRecapButtonVisible(call: call, result: result)
         case "getAvailableAudioTracks":
             handleGetAvailableAudioTracks(result: result)
         case "setAudioTrack":

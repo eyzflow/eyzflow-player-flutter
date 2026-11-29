@@ -22,6 +22,7 @@ import 'player_options.dart';
 import '../core/player_config.dart' show PlayerSkipButtonTypes;
 import '../signals/stream_signals.dart';
 import 'skip_signal_button.dart';
+import '../recap/recap_slideshow.dart' show RecapOfferButton;
 import 'track_panel.dart';
 import 'tv_canvas.dart';
 
@@ -105,10 +106,14 @@ final class _ControlNodes {
   final FocusNode audio = FocusNode(debugLabel: 'controls.audio');
   final FocusNode subtitles = FocusNode(debugLabel: 'controls.subtitles');
   final FocusNode progress = FocusNode(debugLabel: 'controls.progress');
+  final FocusNode recap = FocusNode(debugLabel: 'controls.recap');
 
   /// The skip button, focusable only while the overlay is hidden. Not in a
   /// row: the D-pad never walks onto it.
   final FocusNode skipSignal = FocusNode(debugLabel: 'controls.skipSignal');
+
+  /// The Recap button over the video, like [skipSignal].
+  final FocusNode recapOffer = FocusNode(debugLabel: 'controls.recapOffer');
 
   late final List<FocusNode> all = <FocusNode>[
     back,
@@ -118,6 +123,7 @@ final class _ControlNodes {
     audio,
     subtitles,
     progress,
+    recap,
   ];
 
   /// The rows as they currently stand on screen, top to bottom: the back
@@ -131,6 +137,7 @@ final class _ControlNodes {
   List<List<FocusNode>> visibleRows({
     required bool hasAudio,
     required bool hasSubtitles,
+    bool hasRecap = false,
   }) => <List<FocusNode>>[
     <FocusNode>[back],
     <FocusNode>[progress],
@@ -140,6 +147,7 @@ final class _ControlNodes {
       skipForward,
       if (hasAudio) audio,
       if (hasSubtitles) subtitles,
+      if (hasRecap) recap,
     ],
   ];
 
@@ -156,7 +164,42 @@ final class _ControlNodes {
       node.dispose();
     }
     skipSignal.dispose();
+    recapOffer.dispose();
   }
+}
+
+/// The recap offered in the TV controls: a Recap button in the bottom row,
+/// beside audio and subtitles, and (with [button]) one over the video while
+/// the controls are hidden, shaped like the skip button.
+@immutable
+final class PlayerControlsRecap {
+  const PlayerControlsRecap({
+    required this.label,
+    required this.tooltip,
+    required this.onOpen,
+    this.button = false,
+    this.prominent = false,
+  });
+
+  /// The button over the video's text.
+  final String label;
+
+  /// The bottom row button's name.
+  final String tooltip;
+  final VoidCallback onOpen;
+  final bool button;
+  final bool prominent;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlayerControlsRecap &&
+      other.label == label &&
+      other.tooltip == tooltip &&
+      other.button == button &&
+      other.prominent == prominent;
+
+  @override
+  int get hashCode => Object.hash(label, tooltip, button, prominent);
 }
 
 /// The TV player controls overlay: an auto-hiding transport, a scrubbable
@@ -177,7 +220,16 @@ class PlayerControls extends StatefulWidget {
     this.skipButton = true,
     this.skipButtonTypes = const PlayerSkipButtonTypes(),
     this.captionsBuilder,
+    this.recap,
+    this.suspended = false,
   });
+
+  /// The recap offered now; null offers none.
+  final PlayerControlsRecap? recap;
+
+  /// Something over the controls owns the remote (the recap): no key, no
+  /// Back, no focus.
+  final bool suspended;
 
   final String title;
   final VoidCallback? onBack;
@@ -291,6 +343,17 @@ class _PlayerControlsState extends State<PlayerControls> {
       oldWidget.signal?.removeListener(_onSignalChanged);
       widget.signal?.addListener(_onSignalChanged);
     }
+    // The Recap button over the video came or went, or the recap closed.
+    if ((oldWidget.recap?.button ?? false) != (widget.recap?.button ?? false) ||
+        (oldWidget.suspended && !widget.suspended)) {
+      _onSignalChanged();
+    }
+    // A Recap button in the bottom row that goes away takes focus with it.
+    if (oldWidget.recap != null &&
+        widget.recap == null &&
+        _nodes.recap.hasFocus) {
+      _focusPlayPause();
+    }
   }
 
   @override
@@ -327,7 +390,8 @@ class _PlayerControlsState extends State<PlayerControls> {
     return focused == null ||
         identical(focused, FocusScope.of(context)) ||
         _nodes.all.contains(focused) ||
-        identical(focused, _nodes.skipSignal);
+        identical(focused, _nodes.skipSignal) ||
+        identical(focused, _nodes.recapOffer);
   }
 
   /// Where focus rests while the overlay is hidden: the skip button while
@@ -336,6 +400,8 @@ class _PlayerControlsState extends State<PlayerControls> {
     if (!mounted || !_focusIsOurs) return;
     if (widget._skippable != null && _nodes.skipSignal.context != null) {
       _nodes.skipSignal.requestFocus();
+    } else if (_recapButtonShown && _nodes.recapOffer.context != null) {
+      _nodes.recapOffer.requestFocus();
     } else {
       _focusPlayPause();
     }
@@ -345,9 +411,9 @@ class _PlayerControlsState extends State<PlayerControls> {
   /// the skip button or back to the transport, once the button is (or is no
   /// longer) in the tree.
   void _onSignalChanged() {
-    if (!mounted || !_fullyHidden) return;
+    if (!mounted || !_fullyHidden || widget.suspended) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _fullyHidden) _focusWhileHidden();
+      if (mounted && _fullyHidden && !widget.suspended) _focusWhileHidden();
     });
   }
 
@@ -446,6 +512,7 @@ class _PlayerControlsState extends State<PlayerControls> {
     final List<List<FocusNode>> rows = _nodes.visibleRows(
       hasAudio: _namedAudioTracks(state.audioTracks).isNotEmpty,
       hasSubtitles: _namedTextTracks(state.textTracks).isNotEmpty,
+      hasRecap: widget.recap != null,
     );
 
     if (key == LogicalKeyboardKey.arrowUp) {
@@ -552,63 +619,104 @@ class _PlayerControlsState extends State<PlayerControls> {
         return PopScope(
           canPop: false,
           onPopInvokedWithResult: (bool didPop, Object? result) {
-            if (didPop) return;
+            // The recap over the controls serves Back itself.
+            if (didPop || widget.suspended) return;
             _handleBack(context, bloc);
           },
-          child: _RemoteListener(
-            isVisible: state.visible,
-            onActivity: () => bloc.add(const PlayerControlsActivity()),
-            onPlayPause: () => bloc.add(const PlayerControlsPlayPauseToggled()),
-            onSkipForward: () => bloc.add(const PlayerControlsSkipBy(1)),
-            onSkipBackward: () => bloc.add(const PlayerControlsSkipBy(-1)),
-            onBack: () => _handleBack(context, bloc),
-            onArrow: (LogicalKeyboardKey key) => _handleArrow(key, bloc),
-            child: Stack(
-              fit: StackFit.expand,
-              children: <Widget>[
-                // With the overlay off screen there is no elapsed time to sit
-                // beside, and a stall would otherwise show nothing at all.
-                if (state.isBuffering && _fullyHidden)
-                  const Center(child: PlayerLoadingIndicator(isTv: true)),
-                TvCanvas(
-                  scale: _scale,
-                  child: IgnorePointer(
-                    ignoring: !state.visible,
-                    child: AnimatedOpacity(
-                      opacity: state.visible ? 1 : 0,
-                      duration: _fadeDuration,
-                      onEnd: () {
-                        if (!mounted || state.visible || _fullyHidden) return;
-                        setState(() => _fullyHidden = true);
-                        // Only now: the overlay is off screen, so the focus
-                        // move cannot be seen.
-                        _focusWhileHidden();
-                      },
-                      child: _ControlsScaffold(
-                        title: widget.title,
-                        onBack: widget.onBack,
-                        nodes: _nodes,
-                        thumbnails: _thumbnails,
-                        onBottomBarHeight: _onBottomBarHeight,
+          child: ExcludeFocus(
+            excluding: widget.suspended,
+            child: _RemoteListener(
+              isVisible: state.visible,
+              onActivity: () => bloc.add(const PlayerControlsActivity()),
+              onPlayPause: () =>
+                  bloc.add(const PlayerControlsPlayPauseToggled()),
+              onSkipForward: () => bloc.add(const PlayerControlsSkipBy(1)),
+              onSkipBackward: () => bloc.add(const PlayerControlsSkipBy(-1)),
+              onBack: () => _handleBack(context, bloc),
+              onArrow: (LogicalKeyboardKey key) => _handleArrow(key, bloc),
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  // With the overlay off screen there is no elapsed time to sit
+                  // beside, and a stall would otherwise show nothing at all.
+                  if (state.isBuffering && _fullyHidden)
+                    const Center(child: PlayerLoadingIndicator(isTv: true)),
+                  TvCanvas(
+                    scale: _scale,
+                    child: IgnorePointer(
+                      ignoring: !state.visible,
+                      child: AnimatedOpacity(
+                        opacity: state.visible ? 1 : 0,
+                        duration: _fadeDuration,
+                        onEnd: () {
+                          if (!mounted || state.visible || _fullyHidden) return;
+                          setState(() => _fullyHidden = true);
+                          // Only now: the overlay is off screen, so the focus
+                          // move cannot be seen.
+                          _focusWhileHidden();
+                        },
+                        child: _ControlsScaffold(
+                          title: widget.title,
+                          onBack: widget.onBack,
+                          nodes: _nodes,
+                          thumbnails: _thumbnails,
+                          onBottomBarHeight: _onBottomBarHeight,
+                          recap: widget.recap,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                // Not scaled: the player sizes its subtitles for the screen.
-                // Only the lift is, as the bar's height is laid out on the
-                // overlay's canvas.
-                ?_captions(state.visible ? _bottomBarHeight * _scale : 0),
-                if (state.activePanel != PlayerPanel.none)
-                  TvCanvas(
-                    scale: _scale,
-                    child: _TrackPanel(panel: state.activePanel),
-                  ),
-                if (!state.visible) ?_scaledSkipButton(),
-              ],
+                  // Not scaled: the player sizes its subtitles for the screen.
+                  // Only the lift is, as the bar's height is laid out on the
+                  // overlay's canvas.
+                  ?_captions(state.visible ? _bottomBarHeight * _scale : 0),
+                  if (state.activePanel != PlayerPanel.none)
+                    TvCanvas(
+                      scale: _scale,
+                      child: _TrackPanel(panel: state.activePanel),
+                    ),
+                  if (!state.visible) ?_scaledSkipButton(),
+                  if (!state.visible && widget._skippable == null)
+                    ?_scaledRecapButton(),
+                ],
+              ),
             ),
           ),
         );
       },
+    );
+  }
+
+  /// Whether the Recap button over the video shows (the controls hidden, no
+  /// skip button).
+  bool get _recapButtonShown =>
+      (widget.recap?.button ?? false) &&
+      widget._skippable == null &&
+      !widget.suspended;
+
+  /// The Recap button over the video, on the overlay's canvas, holding focus
+  /// while the controls are hidden so OK opens the recap.
+  Widget? _scaledRecapButton() {
+    final PlayerControlsRecap? recap = widget.recap;
+    if (recap == null || !recap.button || widget.suspended) return null;
+    return TvCanvas(
+      scale: _scale,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          RecapOfferButton(
+            key: ValueKey<PlayerControlsRecap>(recap),
+            label: recap.label,
+            tooltip: recap.tooltip,
+            prominent: recap.prominent,
+            theme: widget.theme,
+            remote: true,
+            focusNode: _nodes.recapOffer,
+            bottom: skipSignalButtonBottom,
+            onPressed: recap.onOpen,
+          ),
+        ],
+      ),
     );
   }
 
@@ -876,6 +984,7 @@ class _ControlsScaffold extends StatelessWidget {
     required this.nodes,
     required this.onBottomBarHeight,
     this.thumbnails,
+    this.recap,
   });
 
   final String title;
@@ -883,6 +992,7 @@ class _ControlsScaffold extends StatelessWidget {
   final _ControlNodes nodes;
   final ThumbnailImages? thumbnails;
   final ValueChanged<double> onBottomBarHeight;
+  final PlayerControlsRecap? recap;
 
   @override
   Widget build(BuildContext context) {
@@ -909,7 +1019,11 @@ class _ControlsScaffold extends StatelessWidget {
           const Spacer(),
           _HeightReporter(
             onHeight: onBottomBarHeight,
-            child: _BottomBar(nodes: nodes, thumbnails: thumbnails),
+            child: _BottomBar(
+              nodes: nodes,
+              thumbnails: thumbnails,
+              recap: recap,
+            ),
           ),
         ],
       ),
@@ -1054,10 +1168,11 @@ class _Transport extends StatelessWidget {
 }
 
 class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.nodes, this.thumbnails});
+  const _BottomBar({required this.nodes, this.thumbnails, this.recap});
 
   final _ControlNodes nodes;
   final ThumbnailImages? thumbnails;
+  final PlayerControlsRecap? recap;
 
   @override
   Widget build(BuildContext context) {
@@ -1172,6 +1287,17 @@ class _BottomBar extends StatelessWidget {
                         ),
                         onFocused: () => _focusMoved(bloc),
                       ),
+                    if (recap case final PlayerControlsRecap recap) ...<Widget>[
+                      if (hasAudio || hasSubtitles) const SizedBox(width: 12),
+                      _FocusIconButton(
+                        key: const Key('player_controls_recap'),
+                        focusNode: nodes.recap,
+                        icon: Icons.history_rounded,
+                        semanticLabel: recap.tooltip,
+                        onPressed: recap.onOpen,
+                        onFocused: () => _focusMoved(bloc),
+                      ),
+                    ],
                   ],
                 ),
               ),

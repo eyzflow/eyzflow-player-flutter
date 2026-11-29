@@ -34,6 +34,9 @@ const Map<String, Object?> _remote = {
     'adCountdown': false,
     'skipButtons': false,
     'endScreen': false,
+    'recap': false,
+    'recapVideo': true,
+    'recapSound': true,
   },
   'cast': {
     'receiverAppId': 'ABCD1234',
@@ -57,6 +60,9 @@ void main() {
       expect(config.features.chromecast, isFalse);
       expect(config.features.skipButtons, isFalse);
       expect(config.features.endScreen, isFalse);
+      expect(config.features.recap, isFalse);
+      expect(config.features.recapVideo, isTrue);
+      expect(config.features.recapSound, isTrue);
       expect(config.endScreen?.autoplaySeconds, 5);
       expect(config.endScreen?.showAt, EndScreenShowAt.end);
       expect(config.endScreen?.shrinkVideo, isFalse);
@@ -78,6 +84,10 @@ void main() {
       expect(config.name, 'Default');
       expect(config.theme, const PlayerTheme());
       expect(config.features, const PlayerFeatures(captions: false));
+      // Configs saved before the recap switches: recap on, video and sound off.
+      expect(config.features.recap, isTrue);
+      expect(config.features.recapVideo, isFalse);
+      expect(config.features.recapSound, isFalse);
       expect(config.cast, isNull);
       expect(config.castReceiverAppId, isNull);
     });

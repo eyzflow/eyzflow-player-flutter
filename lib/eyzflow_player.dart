@@ -19,6 +19,12 @@ export 'src/player/tizen_device_diagnostics.dart'
 export 'src/player/watch_progress_recorder.dart';
 export 'src/videoplayer_feature.dart';
 
+// Recaps.
+export 'src/recap/recap.dart';
+export 'src/recap/recap_rules.dart';
+export 'src/recap/recap_controller.dart'
+    show RecapOpened, RecapOfferBeforePlay, findEYZFlowRecapOffer;
+
 // Chromecast.
 export 'src/cast/cast_backend.dart';
 export 'src/cast/cast_controller.dart';

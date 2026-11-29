@@ -344,6 +344,78 @@ abstract class EYZFlowStreamingLocalizations {
   /// In en, this message translates to:
   /// **'Remaining {time}'**
   String remainingTime(String time);
+
+  /// Recap: the Recap button over the video, the control bar icon's name and the slideshow's eyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Recap'**
+  String get recap;
+
+  /// Recap: the Recap button's tooltip and the control bar icon's accessibility label.
+  ///
+  /// In en, this message translates to:
+  /// **'Recap: the story so far'**
+  String get recapOpen;
+
+  /// Recap: the button over the video when the viewer resumes after several days.
+  ///
+  /// In en, this message translates to:
+  /// **'Catch up'**
+  String get recapCatchUp;
+
+  /// Recap: the button for the season recap (the episodes before) at an episode's start.
+  ///
+  /// In en, this message translates to:
+  /// **'Previously'**
+  String get recapPreviously;
+
+  /// Recap slideshow: back to the slide before.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get recapBack;
+
+  /// Recap slideshow: on to the next slide.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get recapNext;
+
+  /// Recap slideshow: pauses the slides.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get recapPause;
+
+  /// Recap slideshow: plays the slides (again).
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get recapPlay;
+
+  /// Recap slideshow: the close button in its header.
+  ///
+  /// In en, this message translates to:
+  /// **'Close recap'**
+  String get recapClose;
+
+  /// Recap slideshow: back to the film, which plays on.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue watching'**
+  String get recapContinueWatching;
+
+  /// Recap slideshow with video: turns the film's sound on.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn sound on'**
+  String get recapSoundOn;
+
+  /// Recap slideshow with video: turns the film's sound off.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn sound off'**
+  String get recapSoundOff;
 }
 
 class _EYZFlowStreamingLocalizationsDelegate

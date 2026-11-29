@@ -151,5 +151,53 @@
         "type": "String"
       }
     }
+  },
+  "recap": "Recap",
+  "@recap": {
+    "description": "Recap: the Recap button over the video, the control bar icon's name and the slideshow's eyebrow."
+  },
+  "recapOpen": "Recap: the story so far",
+  "@recapOpen": {
+    "description": "Recap: the Recap button's tooltip and the control bar icon's accessibility label."
+  },
+  "recapCatchUp": "Catch up",
+  "@recapCatchUp": {
+    "description": "Recap: the button over the video when the viewer resumes after several days."
+  },
+  "recapPreviously": "Previously",
+  "@recapPreviously": {
+    "description": "Recap: the button for the season recap (the episodes before) at an episode's start."
+  },
+  "recapBack": "Back",
+  "@recapBack": {
+    "description": "Recap slideshow: back to the slide before."
+  },
+  "recapNext": "Next",
+  "@recapNext": {
+    "description": "Recap slideshow: on to the next slide."
+  },
+  "recapPause": "Pause",
+  "@recapPause": {
+    "description": "Recap slideshow: pauses the slides."
+  },
+  "recapPlay": "Play",
+  "@recapPlay": {
+    "description": "Recap slideshow: plays the slides (again)."
+  },
+  "recapClose": "Close recap",
+  "@recapClose": {
+    "description": "Recap slideshow: the close button in its header."
+  },
+  "recapContinueWatching": "Continue watching",
+  "@recapContinueWatching": {
+    "description": "Recap slideshow: back to the film, which plays on."
+  },
+  "recapSoundOn": "Turn sound on",
+  "@recapSoundOn": {
+    "description": "Recap slideshow with video: turns the film's sound on."
+  },
+  "recapSoundOff": "Turn sound off",
+  "@recapSoundOff": {
+    "description": "Recap slideshow with video: turns the film's sound off."
   }
 }

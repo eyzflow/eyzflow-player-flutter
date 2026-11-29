@@ -120,6 +120,9 @@ final class PlayerFeatures {
     this.adCountdown = true,
     this.skipButtons = true,
     this.endScreen = true,
+    this.recap = true,
+    this.recapVideo = false,
+    this.recapSound = false,
   });
 
   final bool controls;
@@ -146,6 +149,18 @@ final class PlayerFeatures {
   /// Missing (configs saved before it): on.
   final bool endScreen;
 
+  /// The recap of the film so far, when the stream has one. Missing (configs
+  /// saved before it): on.
+  final bool recap;
+
+  /// The recap plays each slide's moment of the film on its photo instead of
+  /// the still. Missing: off.
+  final bool recapVideo;
+
+  /// With [recapVideo], the film's sound under the moments when the viewer
+  /// never chose. Missing: off.
+  final bool recapSound;
+
   factory PlayerFeatures.fromJson(
     Map<String, Object?> json, {
     PlayerFeatures base = const PlayerFeatures(),
@@ -168,6 +183,9 @@ final class PlayerFeatures {
           adCountdown: patch.adCountdown ?? adCountdown,
           skipButtons: patch.skipButtons ?? skipButtons,
           endScreen: patch.endScreen ?? endScreen,
+          recap: patch.recap ?? recap,
+          recapVideo: patch.recapVideo ?? recapVideo,
+          recapSound: patch.recapSound ?? recapSound,
         );
 
   Map<String, Object?> toJson() => {
@@ -185,6 +203,9 @@ final class PlayerFeatures {
     'adCountdown': adCountdown,
     'skipButtons': skipButtons,
     'endScreen': endScreen,
+    'recap': recap,
+    'recapVideo': recapVideo,
+    'recapSound': recapSound,
   };
 
   @override
@@ -203,7 +224,10 @@ final class PlayerFeatures {
       other.autoHideControls == autoHideControls &&
       other.adCountdown == adCountdown &&
       other.skipButtons == skipButtons &&
-      other.endScreen == endScreen;
+      other.endScreen == endScreen &&
+      other.recap == recap &&
+      other.recapVideo == recapVideo &&
+      other.recapSound == recapSound;
 
   @override
   int get hashCode => Object.hash(
@@ -221,6 +245,9 @@ final class PlayerFeatures {
     adCountdown,
     skipButtons,
     endScreen,
+    recap,
+    recapVideo,
+    recapSound,
   );
 }
 
@@ -242,6 +269,9 @@ final class PlayerFeaturesOverride {
     this.adCountdown,
     this.skipButtons,
     this.endScreen,
+    this.recap,
+    this.recapVideo,
+    this.recapSound,
   });
 
   factory PlayerFeaturesOverride.fromJson(Map<String, Object?> json) =>
@@ -260,6 +290,9 @@ final class PlayerFeaturesOverride {
         adCountdown: _bool(json['adCountdown']),
         skipButtons: _bool(json['skipButtons']),
         endScreen: _bool(json['endScreen']),
+        recap: _bool(json['recap']),
+        recapVideo: _bool(json['recapVideo']),
+        recapSound: _bool(json['recapSound']),
       );
 
   final bool? controls;
@@ -276,6 +309,9 @@ final class PlayerFeaturesOverride {
   final bool? adCountdown;
   final bool? skipButtons;
   final bool? endScreen;
+  final bool? recap;
+  final bool? recapVideo;
+  final bool? recapSound;
 }
 
 /// The config's Chromecast settings.

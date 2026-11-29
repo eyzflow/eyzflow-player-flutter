@@ -39,5 +39,17 @@
   "adPosition": "Werbung {index} von {count}",
   "adSkip": "Werbung überspringen",
   "adSkipIn": "Überspringen in {seconds}",
-  "remainingTime": "Noch {time}"
+  "remainingTime": "Noch {time}",
+  "recap": "Rückblick",
+  "recapOpen": "Rückblick: was bisher geschah",
+  "recapCatchUp": "Was bisher geschah",
+  "recapPreviously": "Bisher",
+  "recapBack": "Zurück",
+  "recapNext": "Weiter",
+  "recapPause": "Anhalten",
+  "recapPlay": "Abspielen",
+  "recapClose": "Rückblick schließen",
+  "recapContinueWatching": "Weiterschauen",
+  "recapSoundOn": "Ton einschalten",
+  "recapSoundOff": "Ton ausschalten"
 }

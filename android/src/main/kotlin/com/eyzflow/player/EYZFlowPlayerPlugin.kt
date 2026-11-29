@@ -127,6 +127,26 @@ class EYZFlowPlayerPlugin : FlutterPlugin, ActivityAware {
             castButtons[controllerId]?.invoke(visible)
         }
 
+        // EYZFlow patch: the fullscreen route's Recap buttons by controller
+        // id, and whether Dart wants them shown with which label.
+        private val recapButtons = mutableMapOf<Int, (Boolean, String?) -> Unit>()
+        private val recapButtonState = mutableMapOf<Int, Pair<Boolean, String?>>()
+
+        fun registerRecapButton(controllerId: Int, apply: (Boolean, String?) -> Unit) {
+            recapButtons[controllerId] = apply
+            val state = recapButtonState[controllerId]
+            apply(state?.first == true, state?.second)
+        }
+
+        fun unregisterRecapButton(controllerId: Int) {
+            recapButtons.remove(controllerId)
+        }
+
+        fun setRecapButtonVisible(controllerId: Int, visible: Boolean, label: String?) {
+            recapButtonState[controllerId] = Pair(visible, label)
+            recapButtons[controllerId]?.invoke(visible, label)
+        }
+
         // EYZFlow patch: held while Chromecast discovery runs.
         private var multicastLock: android.net.wifi.WifiManager.MulticastLock? = null
 
@@ -157,6 +177,7 @@ class EYZFlowPlayerPlugin : FlutterPlugin, ActivityAware {
         fun teardownControllerEventChannel(controllerId: Int) {
             controllerEventChannels.remove(controllerId)?.setStreamHandler(null)
             castButtonVisible.remove(controllerId)
+            recapButtonState.remove(controllerId)
             SharedPlayerManager.unregisterControllerEventSink(controllerId)
             NpLog.d(TAG, "Tore down controller event channel for controller $controllerId")
         }
@@ -228,6 +249,17 @@ class EYZFlowPlayerPlugin : FlutterPlugin, ActivityAware {
                         result.error("INVALID_ARGUMENT", "Controller ID is required", null)
                     } else {
                         setCastButtonVisible(id, args["visible"] == true)
+                        result.success(null)
+                    }
+                    return@setMethodCallHandler
+                }
+                "setRecapButtonVisible" -> {
+                    val args = call.arguments as? Map<*, *>
+                    val id = (args?.get("controllerId") as? Number)?.toInt()
+                    if (id == null) {
+                        result.error("INVALID_ARGUMENT", "Controller ID is required", null)
+                    } else {
+                        setRecapButtonVisible(id, args["visible"] == true, args["label"] as? String)
                         result.success(null)
                     }
                     return@setMethodCallHandler
