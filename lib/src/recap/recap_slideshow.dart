@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -575,22 +576,22 @@ class _Glow extends StatelessWidget {
               key: ValueKey<int>(run),
               builder: (BuildContext context, BoxConstraints box) {
                 final Size size = box.biggest;
-                // A tiny decode stretched over the screen is the blur: no
-                // blur filter, which a TV's GPU pays for on every frame.
                 return OverflowBox(
                   maxWidth: size.width * 1.2,
                   maxHeight: size.height * 1.2,
-                  child: Image.network(
-                    url.toString(),
-                    fit: BoxFit.cover,
-                    width: size.width * 1.2,
-                    height: size.height * 1.2,
-                    cacheWidth: 48,
-                    filterQuality: FilterQuality.medium,
-                    color: const Color(0xFF808080),
-                    colorBlendMode: BlendMode.modulate,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  child: ImageFiltered(
+                    imageFilter: ImageFilter.blur(sigmaX: 40, sigmaY: 40),
+                    child: ColorFiltered(
+                      colorFilter: const ColorFilter.matrix(_dimSaturate),
+                      child: Image.network(
+                        url.toString(),
+                        fit: BoxFit.cover,
+                        width: size.width * 1.2,
+                        height: size.height * 1.2,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      ),
+                    ),
                   ),
                 );
               },
@@ -598,6 +599,17 @@ class _Glow extends StatelessWidget {
     );
   }
 }
+
+/// brightness(0.5) saturate(1.25), as one matrix.
+const List<double> _dimSaturate = <double>[
+  0.5 * (0.2126 + 0.7874 * 1.25), 0.5 * (0.7152 - 0.7152 * 1.25),
+  0.5 * (0.0722 - 0.0722 * 1.25), 0, 0, //
+  0.5 * (0.2126 - 0.2126 * 1.25), 0.5 * (0.7152 + 0.2848 * 1.25),
+  0.5 * (0.0722 - 0.0722 * 1.25), 0, 0, //
+  0.5 * (0.2126 - 0.2126 * 1.25), 0.5 * (0.7152 - 0.7152 * 1.25),
+  0.5 * (0.0722 + 0.9278 * 1.25), 0, 0, //
+  0, 0, 0, 1, 0,
+];
 
 /// A soft vignette over the glow, darker at the bottom left where the text
 /// sits.
