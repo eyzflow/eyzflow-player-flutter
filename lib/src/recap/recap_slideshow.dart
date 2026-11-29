@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/generated/eyzflow_streaming_localizations.dart';
@@ -283,9 +284,9 @@ class _RecapSlideshowState extends State<RecapSlideshow>
     _show.addListener(_onShow);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _onShow();
-      // On TV the remote must land inside the slideshow, or Back and OK
-      // would reach nothing.
-      if (mounted && widget.remote) _playNode.requestFocus();
+      // The remote lands on the slideshow itself, no button focused: the
+      // first left or right steps straight away.
+      if (mounted) _rootNode.requestFocus();
     });
   }
 
@@ -387,38 +388,108 @@ class _RecapSlideshowState extends State<RecapSlideshow>
     _show.removeListener(_onShow);
     _clock.dispose();
     _playNode.dispose();
+    _rootNode.dispose();
     super.dispose();
   }
 
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    final LogicalKeyboardKey key = event.logicalKey;
-    if (key == LogicalKeyboardKey.goBack || key == LogicalKeyboardKey.escape) {
+  /// The slideshow itself holds focus while the viewer steps through it;
+  /// Down moves focus into the buttons, Up (or Back) brings it back here.
+  final FocusNode _rootNode = FocusNode(debugLabel: 'recap.root');
+
+  /// Whether one of the buttons has focus (not the slideshow itself).
+  bool get _onButton {
+    final FocusNode? focused = FocusManager.instance.primaryFocus;
+    return focused != null &&
+        !identical(focused, _rootNode) &&
+        focused.ancestors.contains(_rootNode);
+  }
+
+  /// Set while a Back press is served and cleared on the next frame: Android
+  /// TV delivers one press twice, as a `goBack` key and as a route pop.
+  bool _backServed = false;
+
+  /// Back (Android TV) or Return (Tizen): from the buttons it goes back to
+  /// stepping; from the slideshow it closes, and the film plays on.
+  void _back() {
+    if (_backServed) return;
+    _backServed = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) => _backServed = false);
+    if (_onButton) {
+      _rootNode.requestFocus();
+    } else {
       widget.onClose();
+    }
+  }
+
+  /// The keys, on a keyboard and on a TV remote alike:
+  ///
+  /// | Key                          | On the slideshow     | On a button          |
+  /// | ---------------------------- | -------------------- | -------------------- |
+  /// | Left / Right                 | previous / next slide | moves focus         |
+  /// | OK / Enter                   | pause / resume       | presses it           |
+  /// | Down                         | focus to the buttons | –                    |
+  /// | Up                           | –                    | back to the slideshow |
+  /// | Back / Return / Esc          | closes the recap     | back to the slideshow |
+  /// | Play/Pause, FF, Rewind       | pause / next / previous, wherever focus is |
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final LogicalKeyboardKey key = event.logicalKey;
+    final bool down = event is KeyDownEvent;
+    if (key == LogicalKeyboardKey.goBack || key == LogicalKeyboardKey.escape) {
+      if (down) _back();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.mediaPlayPause ||
         key == LogicalKeyboardKey.mediaPlay ||
-        key == LogicalKeyboardKey.mediaPause ||
-        (key == LogicalKeyboardKey.space && !widget.remote)) {
-      _show.togglePause();
+        key == LogicalKeyboardKey.mediaPause) {
+      if (down) _show.togglePause();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.mediaFastForward ||
-        (!widget.remote && key == LogicalKeyboardKey.arrowRight)) {
+    if (key == LogicalKeyboardKey.mediaFastForward) {
       _show.forward();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.mediaRewind ||
-        (!widget.remote && key == LogicalKeyboardKey.arrowLeft)) {
+    if (key == LogicalKeyboardKey.mediaRewind) {
       _show.back();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.keyM && widget.moments != null) {
-      _toggleSound();
+      if (down) _toggleSound();
       return KeyEventResult.handled;
     }
-    return KeyEventResult.ignored;
+    if (_onButton) {
+      if (key == LogicalKeyboardKey.arrowUp) {
+        _rootNode.requestFocus();
+        return KeyEventResult.handled;
+      }
+      // Left and right move between the buttons; OK presses the one focused.
+      return KeyEventResult.ignored;
+    }
+    if (key == LogicalKeyboardKey.arrowRight) {
+      _show.forward();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      _show.back();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter ||
+        key == LogicalKeyboardKey.space) {
+      if (down) _show.togglePause();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown) {
+      if (down) _playNode.requestFocus();
+      return KeyEventResult.handled;
+    }
+    // Nothing else may reach the player under the recap.
+    return key == LogicalKeyboardKey.arrowUp
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
   }
 
   void _toggleSound() {
@@ -438,10 +509,11 @@ class _RecapSlideshowState extends State<RecapSlideshow>
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? _) {
-        if (!didPop) widget.onClose();
+        if (!didPop) _back();
       },
       child: Focus(
-        autofocus: !widget.remote,
+        focusNode: _rootNode,
+        autofocus: true,
         onKeyEvent: _onKey,
         child: Semantics(
           scopesRoute: true,
@@ -1324,7 +1396,6 @@ class _Nav extends StatelessWidget {
           label: paused ? l10n.recapPlay : l10n.recapPause,
           look: look,
           focusNode: playNode,
-          autofocus: remote,
           onPressed: onPlayPause,
         ),
         const SizedBox(width: 6),
@@ -1357,7 +1428,6 @@ class _RoundButton extends StatefulWidget {
     required this.look,
     required this.onPressed,
     this.focusNode,
-    this.autofocus = false,
     this.selected,
   });
 
@@ -1366,7 +1436,6 @@ class _RoundButton extends StatefulWidget {
   final _Look look;
   final VoidCallback? onPressed;
   final FocusNode? focusNode;
-  final bool autofocus;
   final bool? selected;
 
   @override
@@ -1397,7 +1466,6 @@ class _RoundButtonState extends State<_RoundButton> {
         excludeFromSemantics: true,
         child: FocusableActionDetector(
           focusNode: widget.focusNode,
-          autofocus: widget.autofocus,
           enabled: enabled,
           onShowFocusHighlight: (bool v) => setState(() => _focused = v),
           onShowHoverHighlight: (bool v) => setState(() => _hovered = v),

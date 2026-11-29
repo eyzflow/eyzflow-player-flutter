@@ -382,8 +382,22 @@ EYZFlowPlayer(
   picture tints the background, the title and text sit bottom left, progress
   segments run on top, no slide numbers. Each slide moves on after its cue
   length. Back, play/pause, Next and "Continue watching" sit at the bottom,
-  close in the header; Back on the remote or the system back closes it, and
-  the film plays on. With the platform's reduced motion (Android's "Remove
+  close in the header; closing plays the film on.
+- **Remote and keyboard** (Android TV, Tizen, a keyboard): the recap opens
+  with no button focused, so the arrows step straight away.
+
+  | Key | On the slideshow | In the button row |
+  | --- | --- | --- |
+  | Left / Right | previous / next slide | moves between the buttons |
+  | OK / Enter | pause / resume | presses the button |
+  | Down | into the button row | – |
+  | Up | – | back to stepping |
+  | Back (Android TV), Return (Tizen), Esc | closes the recap, the film plays on | back to stepping |
+  | Play/Pause, Fast-forward, Rewind | pause / resume, next, previous | same |
+
+  On Tizen, Return arrives as Esc and Samsung's Play/Pause, Fast-forward and
+  Rewind keys as the media keys (flutter-tizen's key map); Android TV sends
+  Back both as a key and as a route pop, and one press counts once. With the platform's reduced motion (Android's "Remove
   animations", iOS's Reduce Motion) nothing moves.
 - **Video (Android, iOS, Android TV):** `recapVideo` (or
   `features.recapVideo`, off by default) plays each slide's moment of the film

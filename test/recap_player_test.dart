@@ -275,7 +275,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Lake'), findsOneWidget);
     final FocusNode? focused = FocusManager.instance.primaryFocus;
-    expect(focused?.debugLabel, 'recap.playPause');
+    // The slideshow itself has focus, no button: left and right step.
+    expect(focused?.debugLabel, 'recap.root');
 
     // `escape` stands in for `goBack` (Tizen's Back), which has no
     // simulatable physical key.
