@@ -1,3 +1,12 @@
+## 0.12.1
+
+- Recap on TV (EYF-537): the remote reaches Continue watching again. Right
+  from Play or Next jumped back to the slideshow behind the buttons, which
+  can hold focus and sat "to the right" of them, so Continue watching could
+  not be focused with the D-pad (slide recaps and the season recap video
+  alike). The slideshow is now left out of left/right movement; Up, Back and
+  opening the recap still focus it.
+
 ## 0.12.0
 
 - Episodes (EYF-559, from web player 0.14.0, EYF-557): on an episode

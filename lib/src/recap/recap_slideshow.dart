@@ -272,6 +272,7 @@ class _RecapSlideshowState extends State<RecapSlideshow>
   late final AnimationController _clock = AnimationController(vsync: this)
     ..addStatusListener(_onClock);
   final FocusNode _playNode = FocusNode(debugLabel: 'recap.playPause');
+  final FocusNode _continueNode = FocusNode(debugLabel: 'recap.continue');
   int _shownRun = -1;
   Timer? _landed;
   Rect? _card;
@@ -394,6 +395,7 @@ class _RecapSlideshowState extends State<RecapSlideshow>
     _show.removeListener(_onShow);
     _clock.dispose();
     _playNode.dispose();
+    _continueNode.dispose();
     _rootNode.dispose();
     super.dispose();
   }
@@ -520,6 +522,11 @@ class _RecapSlideshowState extends State<RecapSlideshow>
       child: Focus(
         focusNode: _rootNode,
         autofocus: true,
+        // Only asked for by name (Up, Back, opening). Reachable by the remote's
+        // left and right, the whole-screen slideshow sat "to the right" of
+        // Play and Next, so Right jumped back to it and never reached
+        // Continue watching.
+        skipTraversal: true,
         onKeyEvent: _onKey,
         child: Semantics(
           scopesRoute: true,
@@ -607,6 +614,7 @@ class _RecapSlideshowState extends State<RecapSlideshow>
                               paused: _show.paused || state.done,
                               done: state.done,
                               playNode: _playNode,
+                              continueNode: _continueNode,
                               remote: widget.remote,
                               onBack: _show.back,
                               onPlayPause: _show.togglePause,
@@ -1363,6 +1371,7 @@ class _Nav extends StatelessWidget {
     required this.paused,
     required this.done,
     required this.playNode,
+    required this.continueNode,
     required this.remote,
     required this.onBack,
     required this.onPlayPause,
@@ -1377,6 +1386,7 @@ class _Nav extends StatelessWidget {
   final bool paused;
   final bool done;
   final FocusNode playNode;
+  final FocusNode continueNode;
   final bool remote;
   final VoidCallback onBack;
   final VoidCallback onPlayPause;
@@ -1414,6 +1424,7 @@ class _Nav extends StatelessWidget {
         ),
         const Spacer(),
         _ContinueButton(
+          focusNode: continueNode,
           label: l10n.recapContinueWatching,
           look: look,
           filled: done,
@@ -1511,6 +1522,7 @@ class _RoundButtonState extends State<_RoundButton> {
 /// finished.
 class _ContinueButton extends StatefulWidget {
   const _ContinueButton({
+    required this.focusNode,
     required this.label,
     required this.look,
     required this.filled,
@@ -1521,6 +1533,7 @@ class _ContinueButton extends StatefulWidget {
   final _Look look;
   final bool filled;
   final VoidCallback onPressed;
+  final FocusNode focusNode;
 
   @override
   State<_ContinueButton> createState() => _ContinueButtonState();
@@ -1538,6 +1551,7 @@ class _ContinueButtonState extends State<_ContinueButton> {
       button: true,
       label: widget.label,
       child: FocusableActionDetector(
+        focusNode: widget.focusNode,
         onShowFocusHighlight: (bool v) => setState(() => _focused = v),
         onShowHoverHighlight: (bool v) => setState(() => _focused = v),
         actions: <Type, Action<Intent>>{
