@@ -126,6 +126,44 @@ void main() {
         show.dispose();
       });
 
+      testWidgets('Right from the buttons reaches Continue watching, and OK '
+          'on it closes the recap', (tester) async {
+        await mount(tester, remote: remote);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        expect(focused(), 'recap.playPause');
+        for (int i = 0; i < 4 && focused() != 'recap.continue'; i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+          await tester.pump();
+        }
+        expect(focused(), 'recap.continue');
+        await tester.sendKeyEvent(LogicalKeyboardKey.select);
+        await tester.pump();
+        expect(closed, 1);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 2));
+        show.dispose();
+      });
+
+      testWidgets('on the last slide, with Next off, Right from Play still '
+          'reaches Continue watching', (tester) async {
+        await mount(tester, remote: remote);
+        for (int i = 0; i < 3; i++) {
+          show.forward();
+          await tester.pump();
+        }
+        await tester.pump(const Duration(seconds: 30));
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        expect(focused(), 'recap.playPause');
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+        expect(focused(), 'recap.continue');
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 2));
+        show.dispose();
+      });
+
       testWidgets('Back on the slideshow closes the recap', (tester) async {
         await mount(tester, remote: remote);
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
