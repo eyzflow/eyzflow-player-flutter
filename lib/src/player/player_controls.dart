@@ -1101,10 +1101,11 @@ class _ControlsScaffold extends StatelessWidget {
             bar.withValues(alpha: bar.a * 0.7),
             bar.withValues(alpha: 0),
             bar.withValues(alpha: 0),
-            bar.withValues(alpha: bar.a * 0.75),
-            bar,
+            // Soft: the glass panel carries the controls, this only keeps a
+            // bright picture from glaring around it.
+            bar.withValues(alpha: bar.a * 0.45),
           ],
-          stops: const <double>[0, 0.3, 0.45, 0.78, 1],
+          stops: const <double>[0, 0.3, 0.6, 1],
         ),
       ),
       child: Column(
@@ -1151,8 +1152,6 @@ class _TopBar extends StatelessWidget {
             focusNode: nodes.back,
             icon: Icons.chevron_left,
             semanticLabel: streamingL10n.back,
-            diameter: 40,
-            size: 22,
             onPressed: () {
               if (onBack != null) {
                 onBack!();
@@ -1234,8 +1233,9 @@ class _Transport extends StatelessWidget {
                   semanticLabel: state.isPlaying
                       ? streamingL10n.pause
                       : streamingL10n.play,
-                  diameter: 54,
-                  size: 30,
+                  diameter: 56,
+                  size: 32,
+                  primary: true,
                   onPressed: () =>
                       bloc.add(const PlayerControlsPlayPauseToggled()),
                   onFocused: () => _focusMoved(bloc),
@@ -1285,171 +1285,222 @@ class _BottomBar extends StatelessWidget {
       fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
     );
     return Padding(
-      // The slider insets its track by the thumb's halo, so the bar starts
-      // that much further out and its track lines up with the margin.
-      padding: const EdgeInsets.fromLTRB(
-        _edge - _ProgressSlider.inset,
-        0,
-        _edge - _ProgressSlider.inset,
-        20,
-      ),
-      child: BlocBuilder<PlayerControlsBloc, PlayerControlsState>(
-        builder: (context, state) {
-          // A button whose panel would have nothing to offer is not shown:
-          // one language still is, so the viewer can see what is playing.
-          final bool hasAudio = _namedAudioTracks(state.audioTracks).isNotEmpty;
-          final bool hasSubtitles = _namedTextTracks(
-            state.textTracks,
-          ).isNotEmpty;
-          final Duration remaining = state.duration > state.position
-              ? state.duration - state.position
-              : Duration.zero;
-          final PlayerControlsEpisodes? series = episodes;
-          final bool hasNext = series?.hasNext ?? false;
-          final bool hasPanel = series?.hasPanel ?? false;
-          final Widget bar = Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              _ProgressSlider(
-                focusNode: nodes.progress,
-                position: state.position,
-                duration: state.duration,
-                thumbnails: thumbnails,
-                previewing: state.isPreviewing,
-                onActivate: () =>
-                    bloc.add(const PlayerControlsSeekBarActivated()),
-                onChangeStart: (_) =>
-                    bloc.add(const PlayerControlsScrubStarted()),
-                onChangeEnd: (value) => bloc.add(
-                  PlayerControlsScrubEnded(
-                    Duration(milliseconds: value.round()),
-                  ),
-                ),
-              ),
-              // Under the bar, where the eye already is after reading the
-              // thumb.
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _ProgressSlider.inset,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Text(_format(state.position), style: timeStyle),
-                    // Beside the elapsed time rather than centred: in the
-                    // middle it sat on top of the transport, competing with
-                    // the control the viewer is looking at.
-                    if (state.isBuffering) ...<Widget>[
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 12,
-                        height: 12,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: theme.textColor,
-                        ),
-                      ),
-                    ],
-                    const Spacer(),
-                    Text(
-                      streamingL10n.remainingTime(_format(remaining)),
-                      style: timeStyle,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _ProgressSlider.inset,
-                ),
-                child: Row(
-                  children: <Widget>[
-                    _Transport(nodes: nodes),
-                    const Spacer(),
-                    if (hasNext)
-                      _FocusIconButton(
-                        key: const Key('player_controls_next_episode'),
-                        focusNode: nodes.nextEpisode,
-                        icon: Icons.skip_next_rounded,
-                        semanticLabel:
-                            '${series!.nextLabel}: ${series.next!.badge} ${series.next!.title}'
-                                .trim(),
-                        onPressed: series.onNext!,
-                        onFocused: () => _focusMoved(bloc),
-                      ),
-                    if (hasNext && hasPanel) const SizedBox(width: 12),
-                    if (hasPanel)
-                      _FocusIconButton(
-                        key: const Key('player_controls_episodes'),
-                        focusNode: nodes.episodes,
-                        icon: Icons.video_library_outlined,
-                        semanticLabel: series!.episodesLabel,
-                        onPressed: series.onOpen!,
-                        onFocused: () => _focusMoved(bloc),
-                      ),
-                    if ((hasNext || hasPanel) && (hasAudio || hasSubtitles))
-                      const SizedBox(width: 12),
-                    if (hasAudio)
-                      _FocusIconButton(
-                        key: const Key('player_controls_audio'),
-                        focusNode: nodes.audio,
-                        icon: Icons.graphic_eq_rounded,
-                        semanticLabel: streamingL10n.audio,
-                        onPressed: () => bloc.add(
-                          const PlayerControlsPanelOpened(PlayerPanel.audio),
-                        ),
-                        onFocused: () => _focusMoved(bloc),
-                      ),
-                    if (hasAudio && hasSubtitles) const SizedBox(width: 12),
-                    if (hasSubtitles)
-                      _FocusIconButton(
-                        key: const Key('player_controls_subtitles'),
-                        focusNode: nodes.subtitles,
-                        icon: Icons.closed_caption_outlined,
-                        semanticLabel: streamingL10n.subtitles,
-                        onPressed: () => bloc.add(
-                          const PlayerControlsPanelOpened(
-                            PlayerPanel.subtitles,
+      // The panel's outer edge lines up with the title above it.
+      padding: const EdgeInsets.fromLTRB(_edge, 0, _edge, 24),
+      child: _GlassPanel(
+        child: Padding(
+          // The slider insets its track by the thumb's halo, so the panel's
+          // inner padding is that much less on the sides.
+          padding: const EdgeInsets.fromLTRB(
+            _panelPadding - _ProgressSlider.inset,
+            10,
+            _panelPadding - _ProgressSlider.inset,
+            16,
+          ),
+          child: BlocBuilder<PlayerControlsBloc, PlayerControlsState>(
+            builder: (context, state) {
+              // A button whose panel would have nothing to offer is not shown:
+              // one language still is, so the viewer can see what is playing.
+              final bool hasAudio = _namedAudioTracks(
+                state.audioTracks,
+              ).isNotEmpty;
+              final bool hasSubtitles = _namedTextTracks(
+                state.textTracks,
+              ).isNotEmpty;
+              final Duration remaining = state.duration > state.position
+                  ? state.duration - state.position
+                  : Duration.zero;
+              final PlayerControlsEpisodes? series = episodes;
+              final bool hasNext = series?.hasNext ?? false;
+              final bool hasPanel = series?.hasPanel ?? false;
+              final Widget bar = Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  // The time played and the time left either side of the bar.
+                  Row(
+                    children: <Widget>[
+                      const SizedBox(width: _ProgressSlider.inset),
+                      Text(_format(state.position), style: timeStyle),
+                      // Beside the elapsed time, where the eye already is after reading
+                      // the thumb, not on the transport below it.
+                      if (state.isBuffering) ...<Widget>[
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: theme.textColor,
                           ),
                         ),
-                        onFocused: () => _focusMoved(bloc),
+                      ],
+                      Expanded(
+                        child: _ProgressSlider(
+                          focusNode: nodes.progress,
+                          position: state.position,
+                          duration: state.duration,
+                          thumbnails: thumbnails,
+                          previewing: state.isPreviewing,
+                          onActivate: () =>
+                              bloc.add(const PlayerControlsSeekBarActivated()),
+                          onChangeStart: (_) =>
+                              bloc.add(const PlayerControlsScrubStarted()),
+                          onChangeEnd: (value) => bloc.add(
+                            PlayerControlsScrubEnded(
+                              Duration(milliseconds: value.round()),
+                            ),
+                          ),
+                        ),
                       ),
-                    if (recap case final PlayerControlsRecap recap) ...<Widget>[
-                      if (hasAudio || hasSubtitles) const SizedBox(width: 12),
-                      _FocusIconButton(
-                        key: const Key('player_controls_recap'),
-                        focusNode: nodes.recap,
-                        icon: Icons.history_rounded,
-                        semanticLabel: recap.tooltip,
-                        onPressed: recap.onOpen,
-                        onFocused: () => _focusMoved(bloc),
+                      Text(
+                        streamingL10n.remainingTime(_format(remaining)),
+                        style: timeStyle,
                       ),
+                      const SizedBox(width: _ProgressSlider.inset),
                     ],
-                  ],
-                ),
-              ),
-            ],
-          );
-          if (!hasNext) return bar;
-          // The next episode's card, over the bar while Next episode has
-          // focus.
-          return Stack(
-            clipBehavior: Clip.none,
-            children: <Widget>[
-              bar,
-              Positioned(
-                right: _ProgressSlider.inset,
-                bottom: 0,
-                child: _NextEpisodeCard(
-                  focusNode: nodes.nextEpisode,
-                  label: series!.nextLabel,
-                  next: series.next!,
-                ),
-              ),
-            ],
-          );
-        },
+                  ),
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: _ProgressSlider.inset,
+                    ),
+                    // Back, play and forward in the middle; the series,
+                    // language and recap buttons on the right.
+                    child: Row(
+                      children: <Widget>[
+                        const Expanded(child: SizedBox.shrink()),
+                        _Transport(nodes: nodes),
+                        Expanded(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: <Widget>[
+                              if (hasNext)
+                                _FocusIconButton(
+                                  key: const Key(
+                                    'player_controls_next_episode',
+                                  ),
+                                  focusNode: nodes.nextEpisode,
+                                  icon: Icons.skip_next_rounded,
+                                  semanticLabel:
+                                      '${series!.nextLabel}: ${series.next!.badge} ${series.next!.title}'
+                                          .trim(),
+                                  onPressed: series.onNext!,
+                                  onFocused: () => _focusMoved(bloc),
+                                ),
+                              if (hasNext && hasPanel)
+                                const SizedBox(width: 12),
+                              if (hasPanel)
+                                _FocusIconButton(
+                                  key: const Key('player_controls_episodes'),
+                                  focusNode: nodes.episodes,
+                                  icon: Icons.video_library_outlined,
+                                  semanticLabel: series!.episodesLabel,
+                                  onPressed: series.onOpen!,
+                                  onFocused: () => _focusMoved(bloc),
+                                ),
+                              if ((hasNext || hasPanel) &&
+                                  (hasAudio || hasSubtitles))
+                                const SizedBox(width: 12),
+                              if (hasAudio)
+                                _FocusIconButton(
+                                  key: const Key('player_controls_audio'),
+                                  focusNode: nodes.audio,
+                                  icon: Icons.graphic_eq_rounded,
+                                  semanticLabel: streamingL10n.audio,
+                                  onPressed: () => bloc.add(
+                                    const PlayerControlsPanelOpened(
+                                      PlayerPanel.audio,
+                                    ),
+                                  ),
+                                  onFocused: () => _focusMoved(bloc),
+                                ),
+                              if (hasAudio && hasSubtitles)
+                                const SizedBox(width: 12),
+                              if (hasSubtitles)
+                                _FocusIconButton(
+                                  key: const Key('player_controls_subtitles'),
+                                  focusNode: nodes.subtitles,
+                                  icon: Icons.closed_caption_outlined,
+                                  semanticLabel: streamingL10n.subtitles,
+                                  onPressed: () => bloc.add(
+                                    const PlayerControlsPanelOpened(
+                                      PlayerPanel.subtitles,
+                                    ),
+                                  ),
+                                  onFocused: () => _focusMoved(bloc),
+                                ),
+                              if (recap
+                                  case final PlayerControlsRecap
+                                      recap) ...<Widget>[
+                                if (hasAudio || hasSubtitles)
+                                  const SizedBox(width: 12),
+                                _FocusIconButton(
+                                  key: const Key('player_controls_recap'),
+                                  focusNode: nodes.recap,
+                                  icon: Icons.history_rounded,
+                                  semanticLabel: recap.tooltip,
+                                  onPressed: recap.onOpen,
+                                  onFocused: () => _focusMoved(bloc),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+              if (!hasNext) return bar;
+              // The next episode's card, over the bar while Next episode has
+              // focus.
+              return Stack(
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  bar,
+                  Positioned(
+                    right: _ProgressSlider.inset,
+                    bottom: 0,
+                    child: _NextEpisodeCard(
+                      focusNode: nodes.nextEpisode,
+                      label: series!.nextLabel,
+                      next: series.next!,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
       ),
+    );
+  }
+}
+
+/// The inner padding of the glass panel behind the seek bar and buttons.
+const double _panelPadding = 20;
+
+/// Frosted glass behind the bottom controls: the bar colour, translucent, with
+/// a hairline edge. No blur: the video is a platform surface a backdrop filter
+/// cannot always read, and a blur this large costs too much on a TV.
+class _GlassPanel extends StatelessWidget {
+  const _GlassPanel({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final PlayerControlsTheme theme = _ThemeScope.of(context);
+    final Color bar = theme.barColor;
+    final Color text = theme.textColor;
+    return DecoratedBox(
+      key: const Key('player_controls_panel'),
+      decoration: BoxDecoration(
+        color: bar.withValues(alpha: bar.a * 0.72),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: text.withValues(alpha: text.a * 0.12)),
+      ),
+      child: child,
     );
   }
 }
@@ -2004,6 +2055,7 @@ class _FocusIconButton extends StatelessWidget {
     required this.focusNode,
     this.size = 22,
     this.diameter = 44,
+    this.primary = false,
   });
 
   final IconData icon;
@@ -2016,6 +2068,11 @@ class _FocusIconButton extends StatelessWidget {
 
   /// The disc's.
   final double diameter;
+
+  /// Play / pause: a solid disc in the text colour with a dark icon, the one
+  /// solid shape in the panel. Focused, it fills with the focus colour and is
+  /// ringed, so focus still shows when that colour is the same white.
+  final bool primary;
 
   /// Owned by the overlay's row model, not by this button — the model has to
   /// be able to move focus here without going through the widget tree.
@@ -2045,6 +2102,43 @@ class _FocusIconButton extends StatelessWidget {
           final bool focused = Focus.of(context).hasFocus;
           final PlayerControlsTheme theme = _ThemeScope.of(context);
           final Color text = theme.textColor;
+          // Dark ink on the light disc of the primary button.
+          final Color onText =
+              ThemeData.estimateBrightnessForColor(text) == Brightness.light
+              ? const Color(0xFF0A0A0A)
+              : const Color(0xFFFFFFFF);
+          final Color fill = focused
+              ? theme.focusColor
+              : primary
+              ? text
+              : text.withValues(alpha: text.a * 0.08);
+          final Color ink = focused
+              ? theme.onFocusColor
+              : primary
+              ? onText
+              : text;
+          final Widget disc = AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            width: diameter,
+            height: diameter,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: fill,
+              border: primary
+                  ? null
+                  : Border.all(
+                      color: focused
+                          ? theme.focusColor
+                          : text.withValues(alpha: text.a * 0.14),
+                    ),
+            ),
+            child: Semantics(
+              label: semanticLabel,
+              button: true,
+              child: Icon(icon, size: size, color: ink),
+            ),
+          );
           return GestureDetector(
             onTap: onPressed,
             // Focused, the disc fills with the accent and glows: on a TV
@@ -2056,54 +2150,47 @@ class _FocusIconButton extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  boxShadow: focused
-                      ? <BoxShadow>[
-                          BoxShadow(
-                            blurRadius: 22,
-                            spreadRadius: 1,
-                            color: theme.focusColor.withValues(alpha: 0.55),
-                          ),
-                        ]
-                      : null,
+                  boxShadow: <BoxShadow>[
+                    if (focused)
+                      BoxShadow(
+                        blurRadius: 22,
+                        spreadRadius: 1,
+                        color: theme.focusColor.withValues(alpha: 0.55),
+                      ),
+                    // The primary button's ring: a band of the focus colour
+                    // with a dark gap inside it, drawn as two spread shadows
+                    // so the button keeps its size.
+                    if (focused && primary) ...<BoxShadow>[
+                      BoxShadow(spreadRadius: 6, color: theme.focusColor),
+                      const BoxShadow(
+                        spreadRadius: 3,
+                        color: Color(0xE6000000),
+                      ),
+                    ],
+                    if (primary && !focused)
+                      const BoxShadow(
+                        blurRadius: 20,
+                        offset: Offset(0, 6),
+                        color: Color(0x59000000),
+                      ),
+                  ],
                 ),
-                // Unfocused, the disc is frosted glass rather than flat grey:
-                // the film reads through it.
+                // Unfocused, the other discs are frosted glass rather than
+                // flat grey: the film reads through them. The primary one is
+                // opaque and needs no blur.
                 // ponytail: a BackdropFilter per button, always on. Cheap
                 // enough on Android TV; if a weak Tizen set stutters with the
                 // overlay up, drop the filter and keep the translucent fill.
-                child: ClipOval(
-                  child: BackdropFilter(
-                    filter: focused
-                        ? ImageFilter.blur()
-                        : ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 120),
-                      width: diameter,
-                      height: diameter,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: focused
-                            ? theme.focusColor
-                            : text.withValues(alpha: text.a * 0.08),
-                        border: Border.all(
-                          color: focused
-                              ? theme.focusColor
-                              : text.withValues(alpha: text.a * 0.14),
+                child: primary
+                    ? disc
+                    : ClipOval(
+                        child: BackdropFilter(
+                          filter: focused
+                              ? ImageFilter.blur()
+                              : ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                          child: disc,
                         ),
                       ),
-                      child: Semantics(
-                        label: semanticLabel,
-                        button: true,
-                        child: Icon(
-                          icon,
-                          size: size,
-                          color: focused ? theme.onFocusColor : text,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
               ),
             ),
           );

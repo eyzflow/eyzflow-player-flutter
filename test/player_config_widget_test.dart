@@ -527,7 +527,17 @@ void main() {
       );
       expect(slider.data.activeTrackColor, _red);
       expect(slider.data.thumbColor, _red);
-      // The shade at the bottom is the bar colour.
+      // The glass panel behind the bottom controls, and the soft shade
+      // around it, are the bar colour.
+      const Color bar = Color.fromARGB(128, 0, 0, 0);
+      final panel =
+          tester
+                  .widget<DecoratedBox>(
+                    find.byKey(const Key('player_controls_panel')),
+                  )
+                  .decoration
+              as BoxDecoration;
+      expect(panel.color, bar.withValues(alpha: bar.a * 0.72));
       final shade = tester
           .widgetList<DecoratedBox>(find.byType(DecoratedBox))
           .map((b) => b.decoration)
@@ -535,7 +545,7 @@ void main() {
           .firstWhere((d) => d.gradient != null);
       expect(
         (shade.gradient! as LinearGradient).colors.last,
-        const Color.fromARGB(128, 0, 0, 0),
+        bar.withValues(alpha: bar.a * 0.45),
       );
 
       // Up to the seek bar: focus thickens its track.
