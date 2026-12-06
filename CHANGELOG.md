@@ -1,3 +1,20 @@
+## Unreleased
+
+- Frosted glass controls on TV (Android TV and Tizen), as in the web player:
+  the seek bar and buttons sit in a glass panel at the bottom, tinted from the
+  theme's `barColor`, with the time played and the time left either side of
+  the bar; back / play / forward are centred, the series, language and recap
+  buttons on the right. Play is a solid disc in the text colour, ringed when
+  the remote focuses it (so focus shows with a white focus colour too). The
+  back button is the size of the other buttons. Every control keeps its key
+  and its place in the D-pad rows. Phones and tablets keep the native
+  controls.
+- The recap's controls match: sound and close in a glass group at the top
+  right; back, play / pause and next in a glass group with play the solid
+  button; Continue watching a glass pill that turns solid when the recap
+  ends (it was outlined, then the accent). The remote's focus is still the
+  accent.
+
 ## 0.12.1
 
 - Recap on TV (EYF-537): the remote reaches Continue watching again. Right

@@ -151,6 +151,38 @@ final class _Look {
   Color get accent => theme.focusColor;
   Color get onAccent => theme.onFocusColor;
   Color get background => theme.panelColor.withValues(alpha: 1);
+
+  /// The frosted glass of the button groups and Continue watching, as in the
+  /// controls overlay.
+  Color get glass => text.withValues(alpha: text.a * 0.08);
+  Color get glassEdge => text.withValues(alpha: text.a * 0.14);
+
+  /// Dark ink on the solid light buttons (play, Continue watching at the end).
+  Color get onText =>
+      ThemeData.estimateBrightnessForColor(text) == Brightness.light
+      ? const Color(0xFF0A0A0A)
+      : const Color(0xFFFFFFFF);
+}
+
+/// A row of buttons on a frosted glass pill.
+class _GlassGroup extends StatelessWidget {
+  const _GlassGroup({required this.look, required this.children});
+
+  final _Look look;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: look.glass,
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: look.glassEdge),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(4),
+      child: Row(mainAxisSize: MainAxisSize.min, children: children),
+    ),
+  );
 }
 
 const Duration _landDuration = Duration(milliseconds: 850);
@@ -1341,21 +1373,28 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
-        if (on != null)
-          _RoundButton(
-            key: const ValueKey<String>('eyzflow-recap-sound'),
-            icon: on ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-            label: on ? l10n.recapSoundOff : l10n.recapSoundOn,
-            look: look,
-            selected: on,
-            onPressed: onSound,
-          ),
-        _RoundButton(
-          key: const ValueKey<String>('eyzflow-recap-close'),
-          icon: Icons.close_rounded,
-          label: l10n.recapClose,
+        // Sound and close: a glass group at the top right, like the
+        // player's top buttons.
+        _GlassGroup(
           look: look,
-          onPressed: onClose,
+          children: <Widget>[
+            if (on != null)
+              _RoundButton(
+                key: const ValueKey<String>('eyzflow-recap-sound'),
+                icon: on ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                label: on ? l10n.recapSoundOff : l10n.recapSoundOn,
+                look: look,
+                selected: on,
+                onPressed: onSound,
+              ),
+            _RoundButton(
+              key: const ValueKey<String>('eyzflow-recap-close'),
+              icon: Icons.close_rounded,
+              label: l10n.recapClose,
+              look: look,
+              onPressed: onClose,
+            ),
+          ],
         ),
       ],
     );
@@ -1398,29 +1437,37 @@ class _Nav extends StatelessWidget {
     policy: OrderedTraversalPolicy(),
     child: Row(
       children: <Widget>[
-        _RoundButton(
-          key: const ValueKey<String>('eyzflow-recap-back'),
-          icon: Icons.chevron_left_rounded,
-          label: l10n.recapBack,
+        // Back, play / pause and forward: a glass group with play the one
+        // solid button, like the player's panel.
+        _GlassGroup(
           look: look,
-          onPressed: first ? null : onBack,
-        ),
-        const SizedBox(width: 6),
-        _RoundButton(
-          key: const ValueKey<String>('eyzflow-recap-play'),
-          icon: paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-          label: paused ? l10n.recapPlay : l10n.recapPause,
-          look: look,
-          focusNode: playNode,
-          onPressed: onPlayPause,
-        ),
-        const SizedBox(width: 6),
-        _RoundButton(
-          key: const ValueKey<String>('eyzflow-recap-next'),
-          icon: Icons.chevron_right_rounded,
-          label: l10n.recapNext,
-          look: look,
-          onPressed: lastDone ? null : onNext,
+          children: <Widget>[
+            _RoundButton(
+              key: const ValueKey<String>('eyzflow-recap-back'),
+              icon: Icons.chevron_left_rounded,
+              label: l10n.recapBack,
+              look: look,
+              onPressed: first ? null : onBack,
+            ),
+            const SizedBox(width: 4),
+            _RoundButton(
+              key: const ValueKey<String>('eyzflow-recap-play'),
+              icon: paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+              label: paused ? l10n.recapPlay : l10n.recapPause,
+              look: look,
+              focusNode: playNode,
+              primary: true,
+              onPressed: onPlayPause,
+            ),
+            const SizedBox(width: 4),
+            _RoundButton(
+              key: const ValueKey<String>('eyzflow-recap-next'),
+              icon: Icons.chevron_right_rounded,
+              label: l10n.recapNext,
+              look: look,
+              onPressed: lastDone ? null : onNext,
+            ),
+          ],
         ),
         const Spacer(),
         _ContinueButton(
@@ -1435,8 +1482,9 @@ class _Nav extends StatelessWidget {
   );
 }
 
-/// A round icon button: no background at rest, a light disc when pointed at
-/// or focused (the accent's when focused by the remote).
+/// A round icon button: no background at rest, a light disc when pointed at,
+/// the accent's when focused by the remote. [primary] (play / pause) is a
+/// solid disc in the text colour with a dark icon, ringed when focused.
 class _RoundButton extends StatefulWidget {
   const _RoundButton({
     super.key,
@@ -1446,8 +1494,10 @@ class _RoundButton extends StatefulWidget {
     required this.onPressed,
     this.focusNode,
     this.selected,
+    this.primary = false,
   });
 
+  final bool primary;
   final IconData icon;
   final String label;
   final _Look look;
@@ -1467,12 +1517,20 @@ class _RoundButtonState extends State<_RoundButton> {
   Widget build(BuildContext context) {
     final bool enabled = widget.onPressed != null;
     final _Look look = widget.look;
+    final bool primary = widget.primary;
     final Color fill = _focused
         ? look.accent
+        : primary
+        ? look.text
         : _hovered && enabled
         ? look.text.withValues(alpha: 0.12)
         : const Color(0x00000000);
-    final Color ink = _focused ? look.onAccent : look.text;
+    final Color ink = _focused
+        ? look.onAccent
+        : primary
+        ? look.onText
+        : look.text;
+    final double diameter = primary ? 52 : 44;
     return Semantics(
       button: true,
       enabled: enabled,
@@ -1501,14 +1559,32 @@ class _RoundButtonState extends State<_RoundButton> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onPressed,
-            child: AnimatedContainer(
+            child: AnimatedScale(
+              scale: primary && _hovered && enabled && !_focused ? 1.04 : 1,
               duration: const Duration(milliseconds: 150),
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
-              child: Opacity(
-                opacity: enabled ? 1 : 0.35,
-                child: Icon(widget.icon, color: ink, size: 26),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: diameter,
+                height: diameter,
+                decoration: BoxDecoration(
+                  color: fill,
+                  shape: BoxShape.circle,
+                  // Focus on the solid button: a ring of the accent with a
+                  // dark gap, so it shows even when the accent is white.
+                  boxShadow: primary && _focused
+                      ? <BoxShadow>[
+                          BoxShadow(spreadRadius: 5, color: look.accent),
+                          const BoxShadow(
+                            spreadRadius: 2.5,
+                            color: Color(0xE6000000),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Opacity(
+                  opacity: enabled ? 1 : 0.35,
+                  child: Icon(widget.icon, color: ink, size: primary ? 28 : 26),
+                ),
               ),
             ),
           ),
@@ -1518,8 +1594,8 @@ class _RoundButtonState extends State<_RoundButton> {
   }
 }
 
-/// "Continue watching": outlined, filled in the accent once the last slide
-/// finished.
+/// "Continue watching": a frosted glass pill, solid in the text colour once
+/// the last slide finished, the accent's when focused by the remote.
 class _ContinueButton extends StatefulWidget {
   const _ContinueButton({
     required this.focusNode,
@@ -1541,19 +1617,31 @@ class _ContinueButton extends StatefulWidget {
 
 class _ContinueButtonState extends State<_ContinueButton> {
   bool _focused = false;
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final _Look look = widget.look;
-    final bool filled = widget.filled || _focused;
-    final Color ink = filled ? look.onAccent : look.text;
+    final Color fill = _focused
+        ? look.accent
+        : widget.filled
+        ? look.text
+        : _hovered
+        ? look.text.withValues(alpha: look.text.a * 0.16)
+        : look.glass;
+    final Color ink = _focused
+        ? look.onAccent
+        : widget.filled
+        ? look.onText
+        : look.text;
+    final bool solid = _focused || widget.filled;
     return Semantics(
       button: true,
       label: widget.label,
       child: FocusableActionDetector(
         focusNode: widget.focusNode,
         onShowFocusHighlight: (bool v) => setState(() => _focused = v),
-        onShowHoverHighlight: (bool v) => setState(() => _focused = v),
+        onShowHoverHighlight: (bool v) => setState(() => _hovered = v),
         actions: <Type, Action<Intent>>{
           ActivateIntent: CallbackAction<ActivateIntent>(
             onInvoke: (_) {
@@ -1572,12 +1660,13 @@ class _ContinueButtonState extends State<_ContinueButton> {
           onTap: widget.onPressed,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
-            padding: const EdgeInsets.fromLTRB(14, 10, 18, 10),
+            height: 48,
+            padding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
             decoration: BoxDecoration(
-              color: filled ? look.accent : const Color(0x00000000),
-              borderRadius: BorderRadius.circular(8),
+              color: fill,
+              borderRadius: BorderRadius.circular(999),
               border: Border.all(
-                color: filled ? look.accent : look.text.withValues(alpha: 0.45),
+                color: solid ? const Color(0x00000000) : look.glassEdge,
               ),
             ),
             child: ExcludeSemantics(
@@ -1590,7 +1679,7 @@ class _ContinueButtonState extends State<_ContinueButton> {
                     widget.label,
                     style: TextStyle(
                       color: ink,
-                      fontSize: 14,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
