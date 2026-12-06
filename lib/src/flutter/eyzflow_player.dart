@@ -768,6 +768,52 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
   /// Bumped by each [_start], so a slower earlier one gives way.
   var _startRun = 0;
 
+  /// The config, or null when it could not be loaded in time; the reason is
+  /// logged in debug builds, so a wrong look is not a silent mystery.
+  Future<PlayerConfig?> _loadConfig(
+    PlayerConfigClient configs,
+    String configId,
+  ) async {
+    try {
+      return await configs.fetch(configId);
+    } on PlayerConfigException catch (error) {
+      debugPrint('[eyzflow-player] $error; starting with the defaults');
+      return null;
+    }
+  }
+
+  /// How long the second try for a config gets, in the background: playback
+  /// has already started, so it can afford a slow network.
+  static const Duration _lateConfigTimeout = Duration(seconds: 30);
+
+  /// Asks for the config once more after [_start] gave up on it, and applies
+  /// its theme to the controls when it arrives. Only the theme: features
+  /// such as ads were set when playback started and stay as they are.
+  Future<void> _applyLateTheme(
+    int run,
+    http.Client client,
+    String configId,
+  ) async {
+    final PlayerConfig remote;
+    try {
+      remote = await PlayerConfigClient(
+        client: client,
+        endpoints: widget.endpoints,
+        timeout: _lateConfigTimeout,
+      ).fetch(configId);
+    } on PlayerConfigException catch (error) {
+      debugPrint('[eyzflow-player] $error; keeping the default look');
+      return;
+    }
+    if (!mounted || run != _startRun) return;
+    final PlayerConfig config = mergePlayerConfig(remote, widget.config);
+    setState(() {
+      _options = _options.withControlsTheme(
+        PlayerControlsTheme.fromPlayerTheme(config.theme),
+      );
+    });
+  }
+
   Future<void> _start() async {
     final int run = ++_startRun;
     _lastTracksOnTv = null;
@@ -783,13 +829,13 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
     final http.Client client = w.httpClient ?? (_ownedClient ??= http.Client());
     final String? configId = w.configId;
     // Side by side: neither needs the other.
-    final Future<PlayerConfig?> remoteConfig =
-        configId == null || configId.isEmpty
-        ? Future<PlayerConfig?>.value()
-        : PlayerConfigClient(
-            client: client,
-            endpoints: w.endpoints,
-          ).load(configId);
+    final bool hasConfigId = configId != null && configId.isNotEmpty;
+    final Future<PlayerConfig?> remoteConfig = hasConfigId
+        ? _loadConfig(
+            PlayerConfigClient(client: client, endpoints: w.endpoints),
+            configId,
+          )
+        : Future<PlayerConfig?>.value();
     final Future<String?> appIdLookup = (w.playerKey == null)
         ? Future<String?>.value()
         : (w.appId != null ? Future.value(w.appId) : readAppId());
@@ -812,6 +858,11 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
           audio: w.preferredAudioLanguage,
           subtitles: w.preferredSubtitleLanguage,
         );
+    // Playback does not wait any longer, but the config's look still
+    // matters: ask again and dress the controls in it when it comes.
+    if (remote == null && hasConfigId) {
+      unawaited(_applyLateTheme(run, client, configId));
+    }
     _setUpCast(w.enableCast && config.features.chromecast);
     unawaited(_loadRecaps(client));
     final String? storefrontId = w.storefrontId ?? config.drm?.storefrontId;
