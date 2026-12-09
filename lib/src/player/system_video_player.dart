@@ -1731,7 +1731,8 @@ final class _SystemPlayerController
             streamingL10n.nativePlayerErrorNoDescription;
         if (message != _lastErrorMessage) {
           _lastErrorMessage = message;
-          logPlayback('native_player failed', error: message);
+          // Reported once, as `playback failed`, by VideoplaybackSession.
+          logPlayback('native_player failed');
         }
       }
       listener(value);

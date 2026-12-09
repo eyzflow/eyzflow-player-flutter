@@ -1300,7 +1300,8 @@ final class _AvplayController
           : null;
       if (description != null && description != _loggedError) {
         _loggedError = description;
-        logPlayback('native playback failed', error: description);
+        // Reported once, as `playback failed`, by VideoplaybackSession.
+        logPlayback('native playback failed');
         logPlayback(
           'native failure position_ms=${value.position.inMilliseconds} initialized=${value.isInitialized}',
         );
