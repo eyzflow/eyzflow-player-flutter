@@ -91,23 +91,29 @@ final class _Tv implements CastConnection {
   Future<void> requestStatus() async {}
 }
 
-/// The API: the player config, playback sessions.
+/// The API: the player config, playback sessions. [firstConfig] answers the
+/// first config request instead, e.g. with an error or after a delay.
 MockClient _api({
   Map<String, Object?>? config,
   int configStatus = 200,
   List<http.Request>? requests,
   Map<String, Object?> session = const {'id': 'ps_1'},
-}) => MockClient((request) async {
-  requests?.add(request);
-  if (request.url.path.startsWith('/v1/player-configs/')) {
-    return http.Response(jsonEncode(config ?? {}), configStatus);
-  }
-  if (request.method == 'DELETE') return http.Response('', 204);
-  if (request.url.path.endsWith('/heartbeat')) {
-    return http.Response(jsonEncode({'status': 'active'}), 200);
-  }
-  return http.Response(jsonEncode(session), 201);
-});
+  Future<http.Response> Function()? firstConfig,
+}) {
+  var configRequests = 0;
+  return MockClient((request) async {
+    requests?.add(request);
+    if (request.url.path.startsWith('/v1/player-configs/')) {
+      if (++configRequests == 1 && firstConfig != null) return firstConfig();
+      return http.Response(jsonEncode(config ?? {}), configStatus);
+    }
+    if (request.method == 'DELETE') return http.Response('', 204);
+    if (request.url.path.endsWith('/heartbeat')) {
+      return http.Response(jsonEncode({'status': 'active'}), 200);
+    }
+    return http.Response(jsonEncode(session), 201);
+  });
+}
 
 Future<_Backend> _pump(
   WidgetTester tester, {
@@ -340,6 +346,64 @@ void main() {
 
       expect(find.byKey(const Key('player')), findsOneWidget);
       expect(_view(tester).options, const PlayerOptions());
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a config that fails once dresses the controls on the retry', (
+      tester,
+    ) async {
+      final requests = <http.Request>[];
+      final client = _api(
+        config: _config(),
+        requests: requests,
+        firstConfig: () async => http.Response('', 503),
+      );
+      await _pump(tester, client: client, storefrontId: 'sf');
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+
+      expect(
+        requests.where((r) => r.url.path.contains('player-configs')),
+        hasLength(2),
+      );
+      final options = _view(tester).options;
+      // The late config brings its look, not its features: playback has
+      // already started with the defaults.
+      expect(options.controlsTheme.accentColor, _red);
+      expect(options.controlsTheme.radius, 4);
+      expect(options.loop, isFalse);
+      expect(options.captions, isTrue);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a config slower than the wait still dresses the controls', (
+      tester,
+    ) async {
+      final requests = <http.Request>[];
+      final client = _api(
+        config: _config(),
+        requests: requests,
+        // Longer than the 5 s playback waits for it.
+        firstConfig: () => Future<http.Response>.delayed(
+          const Duration(seconds: 8),
+          () => http.Response(jsonEncode(_config()), 200),
+        ),
+      );
+      await _pump(tester, client: client, storefrontId: 'sf');
+      // Playback has not waited for it.
+      await tester.pump(const Duration(seconds: 6));
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+      expect(find.byKey(const Key('player')), findsOneWidget);
+
+      expect(
+        requests.where((r) => r.url.path.contains('player-configs')),
+        hasLength(2),
+      );
+      expect(_view(tester).options.controlsTheme.accentColor, _red);
+      await tester.pump(const Duration(seconds: 3));
       await tester.pumpWidget(const SizedBox());
     });
 

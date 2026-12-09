@@ -1,3 +1,13 @@
+## Unreleased
+
+- Player config (EYF-618): a config that fails or takes longer than the 5 s
+  playback waits for is asked for once more in the background, and its theme
+  is applied to the controls when it arrives. Before, the controls kept the
+  player's own white look for the whole session, e.g. on an Android TV with a
+  slow first request. Features such as ads still come only from a config
+  loaded before playback starts. A failed config load is now logged
+  (`debugPrint`) instead of failing silently.
+
 ## 0.12.1
 
 - Recap on TV (EYF-537): the remote reaches Continue watching again. Right

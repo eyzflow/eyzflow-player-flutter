@@ -217,6 +217,26 @@ final class PlayerOptions {
     preferredSubtitleLanguage: preferredSubtitleLanguage,
   );
 
+  /// These options with [controlsTheme] in place of the current one, e.g.
+  /// once a config that was slow to load has arrived.
+  PlayerOptions withControlsTheme(PlayerControlsTheme controlsTheme) =>
+      PlayerOptions(
+        controlsTheme: controlsTheme,
+        controls: controls,
+        autoHideControls: autoHideControls,
+        captions: captions,
+        loop: loop,
+        pictureInPicture: pictureInPicture,
+        airPlay: airPlay,
+        ads: ads,
+        adCountdown: adCountdown,
+        adCountdownSeconds: adCountdownSeconds,
+        skipButtons: skipButtons,
+        skipButtonTypes: skipButtonTypes,
+        preferredAudioLanguage: preferredAudioLanguage,
+        preferredSubtitleLanguage: preferredSubtitleLanguage,
+      );
+
   /// These options with the countdown's switch and length changed; the same
   /// [ads].
   PlayerOptions withAdCountdown(bool adCountdown, int adCountdownSeconds) =>
