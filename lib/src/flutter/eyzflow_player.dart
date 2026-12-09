@@ -6,6 +6,7 @@ import '../end_screen/end_screen.dart';
 import '../episodes/episodes.dart';
 import '../episodes/episodes_scope.dart';
 import '../player/playback_event.dart';
+import '../player/player_log.dart';
 import '../player/playback_target.dart';
 import '../player/watch_progress_recorder.dart';
 import '../core/watch_history_store.dart';
@@ -768,16 +769,21 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
   /// Bumped by each [_start], so a slower earlier one gives way.
   var _startRun = 0;
 
-  /// The config, or null when it could not be loaded in time; the reason is
-  /// logged in debug builds, so a wrong look is not a silent mystery.
+  /// The config, or null when it could not be loaded in time; the failure is
+  /// logged and reaches [onEYZFlowPlayerError], so a wrong look is not a
+  /// silent mystery.
   Future<PlayerConfig?> _loadConfig(
     PlayerConfigClient configs,
     String configId,
   ) async {
     try {
       return await configs.fetch(configId);
-    } on PlayerConfigException catch (error) {
-      debugPrint('[eyzflow-player] $error; starting with the defaults');
+    } on PlayerConfigException catch (error, stackTrace) {
+      logPlayback(
+        'config load failed; starting with the defaults',
+        error: error,
+        stackTrace: stackTrace,
+      );
       return null;
     }
   }
@@ -801,8 +807,12 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
         endpoints: widget.endpoints,
         timeout: _lateConfigTimeout,
       ).fetch(configId);
-    } on PlayerConfigException catch (error) {
-      debugPrint('[eyzflow-player] $error; keeping the default look');
+    } on PlayerConfigException catch (error, stackTrace) {
+      logPlayback(
+        'late config load failed; keeping the default look',
+        error: error,
+        stackTrace: stackTrace,
+      );
       return;
     }
     if (!mounted || run != _startRun) return;
