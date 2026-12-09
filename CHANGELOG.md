@@ -1,5 +1,12 @@
-## Unreleased
+## 0.13.0
 
+- Errors (EYF-954): set `onEYZFlowPlayerError` to send the errors the player
+  handles on its own to your error tracker (Sentry, Crashlytics, …), with
+  what it was doing and the raw error and stack trace. Startup and playback
+  failures, DRM licence transport, tracks, ads, recaps and watch progress
+  report there, and so do the key check, the playback session and the device
+  id, which before only printed. The device log is unchanged: raw errors
+  still never reach it.
 - Player config (EYF-618): a config that fails or takes longer than the 5 s
   playback waits for is asked for once more in the background, and its theme
   is applied to the controls when it arrives. Before, the controls kept the
