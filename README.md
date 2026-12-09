@@ -109,6 +109,20 @@ seeked, buffering started/ended, error, audio/subtitle track changed, ad break
 started/ended, completed, closed. The beats are computed from them; a host can also send them
 to its own analytics. Rules and limits: [doc/player.md](doc/player.md#playback-events).
 
+### Errors
+
+`onEYZFlowPlayerError` receives every error the player handles on its own,
+with what it was doing (`startup failed`, `licence check failed`, …), the raw
+error and its stack trace. Set it once at start-up to send them to your error
+tracker; the package imports none. The raw error may hold URLs or server
+responses, so redact it on the way out. `onError` on the widget is different:
+it gives the text of a failure the viewer sees.
+
+```dart
+onEYZFlowPlayerError = (what, error, stackTrace) =>
+    tracker.capture(error, stackTrace, message: what);
+```
+
 ### Chromecast and AirPlay
 
 On Android and iOS phones and tablets, a **Cast** button appears once a

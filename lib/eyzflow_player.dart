@@ -11,6 +11,8 @@ library;
 export 'src/player/no_player_surface.dart';
 export 'src/player/playback_event.dart';
 export 'src/player/playback_target.dart';
+export 'src/player/player_log.dart'
+    show EYZFlowPlayerErrorCallback, onEYZFlowPlayerError;
 export 'src/player/player_options.dart';
 export 'src/player/subtitle_preference_store.dart'
     hide resetSubtitlePreferenceStore;

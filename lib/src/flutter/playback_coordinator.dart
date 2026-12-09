@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../player/playback_event.dart';
+import '../player/player_log.dart';
 import 'package:flutter/foundation.dart';
 
 import '../core/access_token.dart';
@@ -218,10 +219,14 @@ final class PlaybackCoordinator extends ChangeNotifier {
         );
       } on PlayerLicenseException catch (refusal) {
         return _fail(EYZFlowLicenseFailure(refusal.error));
-      } on Object catch (error) {
+      } on Object catch (error, stackTrace) {
         // The check could not be made: play on without a token, as the web
         // player does. The DRM gate decides.
-        debugPrint('[eyzflow-player] licence check failed: $error');
+        logPlayback(
+          'licence check failed',
+          error: error,
+          stackTrace: stackTrace,
+        );
       }
       if (_disposed) return _endAll();
       final PlayerLicense? license = _license?.current;
@@ -264,10 +269,14 @@ final class PlaybackCoordinator extends ChangeNotifier {
         if (id != null) _startHeartbeat(target, id, session.heartbeatInterval);
       } on PlaybackLimitException catch (limit) {
         return _fail(EYZFlowLimitFailure(limit.error));
-      } on Object catch (error) {
+      } on Object catch (error, stackTrace) {
         // Not a limit: carry on. The licence request enforces limits, and
         // ads follow the player config.
-        debugPrint('[eyzflow-player] playback session failed: $error');
+        logPlayback(
+          'playback session failed',
+          error: error,
+          stackTrace: stackTrace,
+        );
       }
     }
 
@@ -435,8 +444,12 @@ final class PlaybackCoordinator extends ChangeNotifier {
   Future<String> _readDeviceId() async {
     try {
       return await _deviceIdStore.read();
-    } on Object catch (error) {
-      debugPrint('[eyzflow-player] device id unavailable: $error');
+    } on Object catch (error, stackTrace) {
+      logPlayback(
+        'device id unavailable',
+        error: error,
+        stackTrace: stackTrace,
+      );
       return MemoryDeviceIdStore().read();
     }
   }

@@ -342,7 +342,15 @@ void main() {
     });
 
     testWidgets('an unknown config plays with the defaults', (tester) async {
+      final reported = <String>[];
+      onEYZFlowPlayerError = (what, _, _) => reported.add(what);
+      addTearDown(() => onEYZFlowPlayerError = null);
       await _pump(tester, client: _api(configStatus: 404), storefrontId: 'sf');
+
+      expect(
+        reported,
+        contains('config load failed; starting with the defaults'),
+      );
 
       expect(find.byKey(const Key('player')), findsOneWidget);
       expect(_view(tester).options, const PlayerOptions());
@@ -352,6 +360,9 @@ void main() {
     testWidgets('a config that fails once dresses the controls on the retry', (
       tester,
     ) async {
+      final reported = <String>[];
+      onEYZFlowPlayerError = (what, _, _) => reported.add(what);
+      addTearDown(() => onEYZFlowPlayerError = null);
       final requests = <http.Request>[];
       final client = _api(
         config: _config(),
@@ -374,6 +385,8 @@ void main() {
       expect(options.controlsTheme.radius, 4);
       expect(options.loop, isFalse);
       expect(options.captions, isTrue);
+      // Only the first try failed; the retry that worked reports nothing.
+      expect(reported, ['config load failed; starting with the defaults']);
       await tester.pumpWidget(const SizedBox());
     });
 

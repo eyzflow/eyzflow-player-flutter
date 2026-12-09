@@ -348,8 +348,8 @@ final class VideoplaybackSession {
     try {
       await startup.timeout(startupTimeout);
       if (beforePlay != null) await _playAfterHook(controller);
-    } on TimeoutException {
-      logPlayback('startup exceeded $startupTimeout');
+    } on TimeoutException catch (error, stackTrace) {
+      logPlayback('startup timed out', error: error, stackTrace: stackTrace);
       if (!_isDisposed) onFailure(streamingL10n.playbackTookTooLong);
     } on Object catch (error, stackTrace) {
       logPlayback('startup failed', error: error, stackTrace: stackTrace);
