@@ -5,7 +5,8 @@
   what it was doing and the raw error and stack trace. Startup and playback
   failures, DRM licence transport, tracks, ads, recaps and watch progress
   report there, and so do the key check, the playback session and the device
-  id, which before only printed. The device log is unchanged: raw errors
+  id, which before only printed, and a startup timeout, which was logged
+  without its error. The device log is unchanged: raw errors
   still never reach it.
 
 ## 0.12.1
