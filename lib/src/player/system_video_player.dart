@@ -794,6 +794,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
         onPauseContent: hooks.pauseContent,
         onResumeContent: hooks.resumeContent,
         contentDuration: hooks.contentDuration,
+        adBitrateKbps: imaAdBitrateKbps(widget.options.startBitrate),
       );
       driver = ima;
     }

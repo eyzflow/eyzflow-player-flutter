@@ -75,7 +75,9 @@ player starts as it does today.
 - **Tizen:** AVPlay takes it as `ADAPTIVE_INFO` `STARTBITRATE`, set after the
   stream opens and before it prepares, and adapts from there. The player's
   own ads start the same way when the ad is HLS; an MP4 ad is a single file.
-  On phones, Google IMA picks and plays the ad's file itself.
+- **Ads on Android and iOS:** Google IMA is told to pick the ad's media file
+  at or below `startBitrate` (or the closest one when none is), so ads start
+  at the same quality as the film.
 
 A `startBitrate` in the player config (remote or inline) sets it for every
 film that plays with that config; the widget's `startBitrate` wins over it.

@@ -10,6 +10,17 @@ int? validStartBitrate(num? value) {
   return value.round();
 }
 
+/// The ad bitrate IMA should pick for [startBitrate] (bits per second), in
+/// kbit/s (`AdsRenderingSettings.bitrate`), or null to leave the choice to
+/// IMA. IMA plays the ad's media file at or below it, or the closest one when
+/// none is, so ads start at the same quality as the content (EYF-1003).
+int? imaAdBitrateKbps(num? startBitrate) {
+  final int? bitrate = validStartBitrate(startBitrate);
+  if (bitrate == null) return null;
+  final int kbps = (bitrate / 1000).round();
+  return kbps < 1 ? 1 : kbps;
+}
+
 /// Where AVPlayer starts a stream for a `startBitrate` (EYF-1003), as the
 /// iOS player 0.12.0 works it out.
 ///

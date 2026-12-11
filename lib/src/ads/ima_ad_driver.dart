@@ -22,6 +22,7 @@ final class ImaAdDriver implements AdDriver {
     required this.onPauseContent,
     required this.onResumeContent,
     required this.contentDuration,
+    this.adBitrateKbps,
   });
 
   final String adTagUrl;
@@ -30,6 +31,10 @@ final class ImaAdDriver implements AdDriver {
 
   /// The content's length, for a VMAP's cue points. Null until known.
   final Duration? Function() contentDuration;
+
+  /// The ad media file's bitrate IMA picks, kbit/s, from `startBitrate`
+  /// (EYF-1003). Null: IMA chooses from the network it detects.
+  final int? adBitrateKbps;
 
   /// Set once by the scheduler's owner, before the first request.
   late final AdBreakScheduler scheduler;
@@ -123,7 +128,10 @@ final class ImaAdDriver implements AdDriver {
         ),
       );
       await manager.init(
-        settings: AdsRenderingSettings(enablePreloading: true),
+        settings: AdsRenderingSettings(
+          enablePreloading: true,
+          bitrate: adBitrateKbps,
+        ),
       );
     } on Object catch (error) {
       if (generation != _generation) return;

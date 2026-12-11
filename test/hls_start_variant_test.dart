@@ -232,4 +232,18 @@ void main() {
       expect(options.withStartBitrate(20000000), isNot(options));
     });
   });
+
+  group('imaAdBitrateKbps', () {
+    test('turns startBitrate into kbit/s for IMA', () {
+      expect(imaAdBitrateKbps(20000000), 20000);
+      expect(imaAdBitrateKbps(2500400), 2500);
+      expect(imaAdBitrateKbps(400), 1);
+    });
+
+    test('leaves the choice to IMA without a valid value', () {
+      for (final num? value in <num?>[null, 0, -1, double.nan]) {
+        expect(imaAdBitrateKbps(value), isNull);
+      }
+    });
+  });
 }
