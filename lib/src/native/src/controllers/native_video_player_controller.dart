@@ -2487,8 +2487,10 @@ class NativeVideoPlayerController {
       debugPrint('Controller channel setup failed during dispose: $e');
     }
 
-    // Pause playback first to avoid crashes during disposal
-    if (_state.activityState.isPlaying) {
+    // Pause playback first to avoid crashes during disposal. Without a
+    // mounted view there is nothing to pause through; disposeController
+    // below stops the player.
+    if (_state.activityState.isPlaying && _platformViewIds.isNotEmpty) {
       await pause();
       // Give the native side a moment to process the pause
       await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -2546,7 +2548,9 @@ class NativeVideoPlayerController {
     }
 
     // Dispose native player resources (removes shared player from manager).
-    if (_methodChannel != null) {
+    // Only through a view that is still mounted: once every view is gone the
+    // call can only fail with NO_VIEW, and disposeController below cleans up.
+    if (_methodChannel != null && _platformViewIds.isNotEmpty) {
       await _methodChannel?.dispose();
     }
 
