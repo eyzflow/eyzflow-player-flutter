@@ -32,6 +32,7 @@ import '../bloc/videoplayer_feature_bloc.dart';
 import 'ad_countdown_notice.dart';
 import 'avplay_ad_player.dart';
 import 'hls_renditions.dart';
+import 'hls_start_variant.dart' show validStartBitrate;
 import 'tv_ad_layer.dart';
 import 'tv_canvas.dart';
 import 'playback_event.dart';
@@ -59,6 +60,19 @@ import 'player_loading_indicator.dart';
 ///
 /// A trailer target is never DRM-protected — that's what its type already
 /// says — so this never has to inspect `source.sourceType` to decide.
+/// AVPlay's streaming properties for [startBitrate] (bits per second,
+/// EYF-1003): `ADAPTIVE_INFO` with `STARTBITRATE`, which AVPlay applies after
+/// opening the stream and before preparing it, so adaptive playback starts at
+/// that bandwidth and adapts from there. Null without a valid value: AVPlay's
+/// own start.
+Map<avplay.StreamingPropertyType, String>? avplayStreamingProperty(
+  int? startBitrate,
+) {
+  final int? bitrate = validStartBitrate(startBitrate);
+  if (bitrate == null) return null;
+  return {avplay.StreamingPropertyType.adaptiveInfo: 'STARTBITRATE=$bitrate'};
+}
+
 DrmConfigs? drmConfigsForTarget(
   VideoplayerTarget target,
   WidevineLicenseClient client,
@@ -708,6 +722,7 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
         playerOptions: <String, dynamic>{
           if (resumeAt != null) 'startPosition': resumeAt.inMilliseconds,
         },
+        streamingProperty: avplayStreamingProperty(widget.options.startBitrate),
       ),
     );
     _controller = controller;

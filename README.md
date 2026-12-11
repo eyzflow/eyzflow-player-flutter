@@ -72,7 +72,8 @@ player starts as it does today.
   `startBitrate` (the lowest when all are above it), moves it first and plays
   that playlist; media playlists, segments and FairPlay keys load as before.
   When the playlist cannot be loaded within 3 s, AVPlayer starts as usual.
-- **Tizen:** not supported yet; AVPlay's player starts as it always does.
+- **Tizen:** AVPlay takes it as `ADAPTIVE_INFO` `STARTBITRATE`, set after the
+  stream opens and before it prepares, and adapts from there.
 
 A `startBitrate` in the player config (remote or inline) sets it for every
 film that plays with that config; the widget's `startBitrate` wins over it.
@@ -318,7 +319,7 @@ Android and iOS; Android TV and Tizen use the player's own TV overlay):
 | `features.recapVideo` | true: each slide plays its moment of the film (off when missing) | same | – (stills) |
 | `features.recapSound` | true: the moments play with sound at 30% unless the viewer turned it off (off when missing) | same | – |
 | `drm.parameters` | into the DRM `access-token`; `storefront_id` also opens the playback session | same | same |
-| `startBitrate` | the starting quality in bit/s, see [Starting quality](#starting-quality) | same | – |
+| `startBitrate` | the starting quality in bit/s, see [Starting quality](#starting-quality) | same | same |
 | `watchProgress.completedPercent` | from this share of the film on (50–100, default 95; 100: only the end) its watch progress is saved as completed | same | same |
 
 Not honoured anywhere in the apps:

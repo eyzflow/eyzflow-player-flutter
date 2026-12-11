@@ -5,8 +5,8 @@
   short and background videos no longer open blurry. The widget's value wins
   over the config's. Android and Android TV start ExoPlayer at that bandwidth
   estimate until the first segments are measured; iOS loads the master
-  playlist and starts on the highest variant at or below it. Quality keeps
-  adapting afterwards. Not on Tizen yet.
+  playlist and starts on the highest variant at or below it; Tizen passes it
+  to AVPlay as its start bitrate. Quality keeps adapting afterwards.
 
 ## 0.13.0
 

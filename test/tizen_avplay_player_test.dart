@@ -23,6 +23,18 @@ const VideoplayerTarget _trailerC = VideoplayerTrailerTarget(
 );
 
 void main() {
+  test(
+    'startBitrate reaches AVPlay as ADAPTIVE_INFO STARTBITRATE (EYF-1003)',
+    () {
+      expect(avplayStreamingProperty(20000000), {
+        StreamingPropertyType.adaptiveInfo: 'STARTBITRATE=20000000',
+      });
+      expect(avplayStreamingProperty(null), isNull);
+      expect(avplayStreamingProperty(0), isNull);
+      expect(avplayStreamingProperty(-1), isNull);
+    },
+  );
+
   test('selects the first native text track', () async {
     final List<TextTrack> tracks = <TextTrack>[
       TextTrack(trackId: 7, mimetype: 'text/vtt', language: 'de'),
