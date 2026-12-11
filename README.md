@@ -73,7 +73,9 @@ player starts as it does today.
   that playlist; media playlists, segments and FairPlay keys load as before.
   When the playlist cannot be loaded within 3 s, AVPlayer starts as usual.
 - **Tizen:** AVPlay takes it as `ADAPTIVE_INFO` `STARTBITRATE`, set after the
-  stream opens and before it prepares, and adapts from there.
+  stream opens and before it prepares, and adapts from there. The player's
+  own ads start the same way when the ad is HLS; an MP4 ad is a single file.
+  On phones, Google IMA picks and plays the ad's file itself.
 
 A `startBitrate` in the player config (remote or inline) sets it for every
 film that plays with that config; the widget's `startBitrate` wins over it.

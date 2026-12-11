@@ -25,6 +25,7 @@ import 'package:video_player_avplay/video_player_platform_interface.dart'
 import '../ads/ad_breaks.dart';
 import '../ads/ad_countdown.dart';
 import '../ads/ad_scheduler.dart';
+import '../ads/vast.dart' show VastMediaFile;
 import '../ads/vast_ad_driver.dart';
 import '../ads/vast_loader.dart';
 import '../bloc/player_controls_bloc.dart';
@@ -32,7 +33,6 @@ import '../bloc/videoplayer_feature_bloc.dart';
 import 'ad_countdown_notice.dart';
 import 'avplay_ad_player.dart';
 import 'hls_renditions.dart';
-import 'hls_start_variant.dart' show validStartBitrate;
 import 'tv_ad_layer.dart';
 import 'tv_canvas.dart';
 import 'playback_event.dart';
@@ -60,19 +60,6 @@ import 'player_loading_indicator.dart';
 ///
 /// A trailer target is never DRM-protected — that's what its type already
 /// says — so this never has to inspect `source.sourceType` to decide.
-/// AVPlay's streaming properties for [startBitrate] (bits per second,
-/// EYF-1003): `ADAPTIVE_INFO` with `STARTBITRATE`, which AVPlay applies after
-/// opening the stream and before preparing it, so adaptive playback starts at
-/// that bandwidth and adapts from there. Null without a valid value: AVPlay's
-/// own start.
-Map<avplay.StreamingPropertyType, String>? avplayStreamingProperty(
-  int? startBitrate,
-) {
-  final int? bitrate = validStartBitrate(startBitrate);
-  if (bitrate == null) return null;
-  return {avplay.StreamingPropertyType.adaptiveInfo: 'STARTBITRATE=$bitrate'};
-}
-
 DrmConfigs? drmConfigsForTarget(
   VideoplayerTarget target,
   WidevineLicenseClient client,
@@ -562,7 +549,12 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
     final VastAdDriver driver = _adDriver = VastAdDriver(
       adTagUrl: ads.adTagUrl,
       loader: VastLoader(client: client, ping: ping),
-      createPlayer: widget.createAdPlayer ?? AvplayAdMediaPlayer.new,
+      createPlayer:
+          widget.createAdPlayer ??
+          (VastMediaFile media) => AvplayAdMediaPlayer(
+            media,
+            startBitrate: widget.options.startBitrate,
+          ),
       ping: ping,
       onPauseContent: () => unawaited(_pauseForAd()),
       onResumeContent: () => unawaited(_resumeAfterAd()),

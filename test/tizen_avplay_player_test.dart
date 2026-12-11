@@ -9,6 +9,8 @@ import 'package:video_player_avplay/video_player_platform_interface.dart';
 import 'package:eyzflow_player/src/bloc/player_controls_bloc.dart';
 import 'package:eyzflow_player/src/bloc/videoplayer_feature_bloc.dart';
 import 'package:eyzflow_player/src/player/player_policy.dart';
+import 'package:eyzflow_player/src/ads/vast.dart';
+import 'package:eyzflow_player/src/player/avplay_ad_player.dart';
 import 'package:eyzflow_player/src/player/tizen_avplay_player.dart';
 import 'package:eyzflow_player/src/player/player_controls.dart';
 
@@ -34,6 +36,34 @@ void main() {
       expect(avplayStreamingProperty(-1), isNull);
     },
   );
+
+  test('an HLS ad starts at startBitrate; an MP4 ad plays as it is', () {
+    final VastMediaFile hls = VastMediaFile(
+      url: Uri.parse('https://ads.example/ad/master.m3u8'),
+      type: 'application/x-mpegURL',
+      delivery: 'streaming',
+    );
+    final VastMediaFile mp4 = VastMediaFile(
+      url: Uri.parse('https://ads.example/ad/1080p.mp4'),
+      type: 'video/mp4',
+      delivery: 'progressive',
+    );
+    expect(
+      AvplayAdMediaPlayer(
+        hls,
+        startBitrate: 20000000,
+      ).controller.streamingProperty,
+      {StreamingPropertyType.adaptiveInfo: 'STARTBITRATE=20000000'},
+    );
+    expect(AvplayAdMediaPlayer(hls).controller.streamingProperty, isNull);
+    expect(
+      AvplayAdMediaPlayer(
+        mp4,
+        startBitrate: 20000000,
+      ).controller.streamingProperty,
+      isNull,
+    );
+  });
 
   test('selects the first native text track', () async {
     final List<TextTrack> tracks = <TextTrack>[

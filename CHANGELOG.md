@@ -6,7 +6,7 @@
   over the config's. Android and Android TV start ExoPlayer at that bandwidth
   estimate until the first segments are measured; iOS loads the master
   playlist and starts on the highest variant at or below it; Tizen passes it
-  to AVPlay as its start bitrate. Quality keeps adapting afterwards.
+  to AVPlay as its start bitrate, for the film and for HLS ads. Quality keeps adapting afterwards.
 
 ## 0.13.0
 
