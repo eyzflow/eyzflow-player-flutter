@@ -169,4 +169,21 @@ void main() {
     await c.start();
     expect(c.status, EYZFlowBackdropStatus.failed);
   });
+
+  test('plays a clip by URL without a key check', () async {
+    final EYZFlowBackdropController c = EYZFlowBackdropController.url(
+      Uri.parse('https://cdn.test/welcome.mp4'),
+      loop: true,
+      debugOperatingSystemOverride: 'android',
+      video: (String? os, bool loop) {
+        created.add('$os loop=$loop');
+        return video;
+      },
+    );
+    await c.start();
+    expect(created, <String?>['android loop=true']);
+    expect(video.calls, <String>[
+      'open https://cdn.test/welcome.mp4 muted=true',
+    ]);
+  });
 }

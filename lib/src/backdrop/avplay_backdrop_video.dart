@@ -29,7 +29,7 @@ final class AvplayBackdropVideo implements EYZFlowBackdropVideo {
   }) async {
     final VideoPlayerController c = VideoPlayerController.network(
       url.toString(),
-      formatHint: avplay.VideoFormat.hls,
+      formatHint: url.path.endsWith('.m3u8') ? avplay.VideoFormat.hls : null,
     );
     _controller = c;
     await c.initialize();

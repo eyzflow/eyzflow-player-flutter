@@ -350,6 +350,9 @@ backdrop.setMuted(false);  // your page's sound button
 await backdrop.close();    // leaving the page
 ```
 
+A clip that is not an EYZFlow stream (an MP4 or another HLS host) plays
+through `EYZFlowBackdropController.url(uri, loop: true)`, with no key check.
+
 `status` is `starting`, `playing`, `paused`, `ended` or `failed`; keep your
 artwork until it plays. The view stays transparent until then and fades in.
 

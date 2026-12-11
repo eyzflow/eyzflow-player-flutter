@@ -87,11 +87,34 @@ final class EYZFlowBackdropController extends ChangeNotifier {
     @visibleForTesting String? debugOperatingSystemOverride,
     @visibleForTesting
     EYZFlowBackdropVideo? Function(String? os, bool loop)? video,
-  }) : _os = debugOperatingSystemOverride,
+  }) : url = null,
+       _os = debugOperatingSystemOverride,
        _videoFor = video ?? _defaultVideo;
 
-  /// The stream (not catalogue) id.
-  final String streamId;
+  /// Any clip by its URL (HLS or MP4) rather than an EYZFlow stream, such as
+  /// a welcome screen's loop. No player key is checked.
+  EYZFlowBackdropController.url(
+    Uri this.url, {
+    this.isTv = false,
+    this._muted = true,
+    this.loop = false,
+    @visibleForTesting String? debugOperatingSystemOverride,
+    @visibleForTesting
+    EYZFlowBackdropVideo? Function(String? os, bool loop)? video,
+  }) : streamId = null,
+       playerKey = null,
+       configId = null,
+       appId = null,
+       endpoints = const EYZFlowEndpoints(),
+       _httpClient = null,
+       _os = debugOperatingSystemOverride,
+       _videoFor = video ?? _defaultVideo;
+
+  /// The stream (not catalogue) id; null for a clip by [url].
+  final String? streamId;
+
+  /// The clip, when it is not an EYZFlow stream.
+  final Uri? url;
 
   /// `pk_…`. Without one the key is not checked.
   final String? playerKey;
@@ -145,19 +168,20 @@ final class EYZFlowBackdropController extends ChangeNotifier {
     notifyListeners();
     try {
       await video.open(
-        EYZFlowSource(id: streamId, title: '').hlsStreamUrl,
+        url ?? EYZFlowSource(id: streamId!, title: '').hlsStreamUrl,
         muted: _muted,
         onEvent: _onEvent,
       );
     } on Object catch (error) {
-      logPlayback('backdrop $streamId failed', error: error);
+      logPlayback('backdrop ${streamId ?? url} failed', error: error);
       if (!_disposed) _fail();
     }
   }
 
   Future<bool> _checkKey(String? os) async {
     final String? key = playerKey;
-    if (key == null || key.isEmpty) return true;
+    final String? streamId = this.streamId;
+    if (key == null || key.isEmpty || streamId == null) return true;
     final http.Client client = _httpClient ?? http.Client();
     try {
       final PlayerPlatform? platform = resolvePlayerPlatform(
