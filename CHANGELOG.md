@@ -7,7 +7,9 @@
   estimate until the first segments are measured; iOS loads the master
   playlist and starts on the highest variant at or below it; Tizen passes it
   to AVPlay as its start bitrate, for the film and for HLS ads. On Android
-  and iOS, IMA picks the ad's media file at or below it. Quality keeps adapting afterwards.
+  and iOS, IMA picks the ad's media file at or below it.
+  `NativeVideoPlayerPlaylist` and `NativeVideoPlayerPlaylistItem` take
+  `startBitrate` too. Quality keeps adapting afterwards.
 
 ## 0.13.0
 

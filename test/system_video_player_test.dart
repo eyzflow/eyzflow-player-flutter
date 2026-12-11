@@ -11,7 +11,7 @@ import 'package:eyzflow_player/src/bloc/videoplayer_feature_bloc.dart';
 import 'package:eyzflow_player/src/player/player_controls.dart';
 import 'package:eyzflow_player/src/player/player_policy.dart';
 import 'package:eyzflow_player/src/player/subtitle_preference_store.dart';
-import 'package:eyzflow_player/src/player/hls_start_variant.dart';
+import 'package:eyzflow_player/src/native/src/services/hls_start_variant.dart';
 import 'package:eyzflow_player/src/player/system_video_player.dart';
 
 const VideoplayerTarget _trailerA = VideoplayerTrailerTarget(

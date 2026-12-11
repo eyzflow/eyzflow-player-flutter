@@ -5,7 +5,7 @@ import 'package:video_player_avplay/video_player_platform_interface.dart'
 
 import '../ads/vast.dart';
 import '../ads/vast_ad_driver.dart';
-import 'hls_start_variant.dart' show validStartBitrate;
+import '../native/src/services/hls_start_variant.dart' show validStartBitrate;
 
 /// AVPlay's streaming properties for [startBitrate] (bits per second,
 /// EYF-1003): `ADAPTIVE_INFO` with `STARTBITRATE`, which AVPlay applies after

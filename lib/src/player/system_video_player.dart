@@ -39,7 +39,7 @@ import 'player_options.dart';
 import 'recap_episode_player.dart';
 import 'player_policy.dart';
 import 'skip_signal_button.dart';
-import 'hls_start_variant.dart';
+import '../native/src/services/hls_start_variant.dart';
 import 'system_drm_config.dart';
 import 'preferred_languages.dart';
 import 'subtitle_preference_store.dart';

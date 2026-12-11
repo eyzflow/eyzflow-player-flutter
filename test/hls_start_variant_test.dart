@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:eyzflow_player/eyzflow_player.dart';
-import 'package:eyzflow_player/src/player/hls_start_variant.dart';
+import 'package:eyzflow_player/src/native/src/services/hls_start_variant.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

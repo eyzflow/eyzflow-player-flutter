@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../controllers/native_video_player_controller.dart';
 import '../enums/native_video_player_event.dart';
 import '../models/native_video_player_sidecar_subtitle.dart';
+import 'hls_start_variant.dart';
 
 /// One entry in a [NativeVideoPlayerPlaylist].
 @immutable
@@ -15,6 +16,7 @@ class NativeVideoPlayerPlaylistItem {
     this.drmConfig,
     this.sidecarSubtitles,
     this.startAt,
+    this.startBitrate,
   });
 
   /// Video URL (same formats as `NativeVideoPlayerController.load`).
@@ -31,6 +33,10 @@ class NativeVideoPlayerPlaylistItem {
 
   /// Optional resume position applied natively before the first frame.
   final Duration? startAt;
+
+  /// The starting quality for this item, in bits per second (EYF-1003);
+  /// overrides the playlist's [NativeVideoPlayerPlaylist.startBitrate].
+  final int? startBitrate;
 }
 
 /// Sequential playback of multiple sources on ONE controller, with
@@ -53,7 +59,12 @@ class NativeVideoPlayerPlaylist {
     required List<NativeVideoPlayerPlaylistItem> items,
     this.autoAdvance = true,
     this.loop = false,
-  }) : items = List.unmodifiable(items) {
+    this.startBitrate,
+    @visibleForTesting
+    Future<HlsStartVariant?> Function(Uri master, int startBitrate)?
+    loadStartVariant,
+  }) : items = List.unmodifiable(items),
+       _loadStartVariant = loadStartVariant ?? _loadHlsStartVariant {
     controller.addActivityListener(_onActivity);
   }
 
@@ -67,6 +78,20 @@ class NativeVideoPlayerPlaylist {
 
   /// Wrap from the last item back to the first.
   final bool loop;
+
+  /// The starting quality of every item, in bits per second (EYF-1003), as
+  /// `EYZFlowPlayer.startBitrate`: Android starts at that bandwidth, iOS on
+  /// the highest variant at or below it. An item's own value wins. Null:
+  /// the player's own start.
+  final int? startBitrate;
+
+  final Future<HlsStartVariant?> Function(Uri master, int startBitrate)
+  _loadStartVariant;
+
+  static Future<HlsStartVariant?> _loadHlsStartVariant(
+    Uri master,
+    int startBitrate,
+  ) => loadHlsStartVariant(master, startBitrate: startBitrate);
 
   final StreamController<int> _indexController =
       StreamController<int>.broadcast();
@@ -95,12 +120,29 @@ class NativeVideoPlayerPlaylist {
     if (!_indexController.isClosed) {
       _indexController.add(index);
     }
+    final int? bitrate = validStartBitrate(item.startBitrate ?? startBitrate);
+    String? startPlaylist;
+    // AVPlayer only starts on the playlist's first variant: move the one to
+    // start on there. Without the playlist, iOS keeps its own start.
+    var start = bitrate != null;
+    if (bitrate != null && defaultTargetPlatform == TargetPlatform.iOS) {
+      final Uri? master = Uri.tryParse(item.url);
+      final HlsStartVariant? variant = master == null
+          ? null
+          : await _loadStartVariant(master, bitrate);
+      // A newer item started while the playlist loaded: it owns the player.
+      if (_currentIndex != index) return;
+      start = variant != null;
+      startPlaylist = variant?.playlist;
+    }
     await controller.load(
       url: item.url,
       headers: item.headers,
       drmConfig: item.drmConfig,
       sidecarSubtitles: item.sidecarSubtitles,
       startAt: item.startAt,
+      startBitrate: start ? bitrate : null,
+      startPlaylist: startPlaylist,
       force: true,
     );
     await controller.play();
