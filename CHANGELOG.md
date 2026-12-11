@@ -9,7 +9,8 @@
   to AVPlay as its start bitrate, for the film and for HLS ads. On Android
   and iOS, IMA picks the ad's media file at or below it.
   `NativeVideoPlayerPlaylist` and `NativeVideoPlayerPlaylistItem` take
-  `startBitrate` too. Quality keeps adapting afterwards.
+  `startBitrate` too, and a season recap's episode moments start at it,
+  within the recap's 720p. Quality keeps adapting afterwards.
 
 ## 0.13.0
 

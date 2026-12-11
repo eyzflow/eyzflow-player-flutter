@@ -82,7 +82,8 @@ player starts as it does today.
 A `startBitrate` in the player config (remote or inline) sets it for every
 film that plays with that config; the widget's `startBitrate` wins over it.
 `NativeVideoPlayerPlaylist` takes `startBitrate` too, for every item, and a
-`NativeVideoPlayerPlaylistItem` can set its own.
+`NativeVideoPlayerPlaylistItem` can set its own. A season recap's episode
+moments start at the film's `startBitrate` as well, within the recap's 720p.
 The dashboard does not offer the field yet.
 
 ### What happens

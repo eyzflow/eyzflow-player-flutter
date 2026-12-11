@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/source.dart';
 import '../native/native_video_player.dart';
+import '../native/src/services/hls_start_variant.dart';
 import '../recap/recap_controller.dart';
 import '../recap/recap_rules.dart';
 import 'player_log.dart';
@@ -29,8 +30,13 @@ final class RecapEpisodePlayer extends ChangeNotifier
     required this.drmConfigFor,
     required this.newId,
     this.startTimeout = const Duration(seconds: 5),
+    this.startBitrate,
     NativeVideoPlayerController Function(int id)? create,
-  }) : _create = create ?? _bareController;
+    @visibleForTesting
+    Future<HlsStartVariant?> Function(Uri master, int startBitrate)?
+    loadStartVariant,
+  }) : _create = create ?? _bareController,
+       _loadStartVariant = loadStartVariant ?? _loadRecapStartVariant;
 
   /// The DRM config for an episode's stream (null: clear).
   final Map<String, dynamic>? Function(String streamId) drmConfigFor;
@@ -39,6 +45,24 @@ final class RecapEpisodePlayer extends ChangeNotifier
   final int Function() newId;
   final Duration startTimeout;
   final NativeVideoPlayerController Function(int id) _create;
+
+  /// The film's `startBitrate` (EYF-1003), read at each episode's load, so a
+  /// moment starts sharp: Android at that bandwidth, iOS on the highest
+  /// variant at or below it and no taller than the recap's 720p.
+  final int? Function()? startBitrate;
+  final Future<HlsStartVariant?> Function(Uri master, int startBitrate)
+  _loadStartVariant;
+
+  /// Within the slide's [startTimeout]: a slow playlist keeps iOS's start.
+  static Future<HlsStartVariant?> _loadRecapStartVariant(
+    Uri master,
+    int startBitrate,
+  ) => loadHlsStartVariant(
+    master,
+    startBitrate: startBitrate,
+    maxHeight: recapVideoMaxHeight,
+    timeout: const Duration(seconds: 2),
+  );
 
   static NativeVideoPlayerController _bareController(int id) =>
       NativeVideoPlayerController(
@@ -122,10 +146,28 @@ final class RecapEpisodePlayer extends ChangeNotifier
       if (_stream != stream) {
         _stream = stream;
         final EYZFlowSource source = EYZFlowSource(id: stream, title: '');
+        final Uri master = source.hlsStreamUrl;
+        final int? bitrate = validStartBitrate(startBitrate?.call());
+        String? startPlaylist;
+        var start = bitrate != null;
+        if (bitrate != null && defaultTargetPlatform == TargetPlatform.iOS) {
+          final HlsStartVariant? variant = await _loadStartVariant(
+            master,
+            bitrate,
+          );
+          if (run != _run || !identical(c, _controller)) {
+            _stream = null;
+            return;
+          }
+          start = variant != null;
+          startPlaylist = variant?.playlist;
+        }
         await c.load(
-          url: source.hlsStreamUrl.toString(),
+          url: master.toString(),
           drmConfig: drmConfigFor(stream),
           startAt: from,
+          startBitrate: start ? bitrate : null,
+          startPlaylist: startPlaylist,
           force: true,
         );
         await _capQuality(c);

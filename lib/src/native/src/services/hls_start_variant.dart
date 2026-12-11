@@ -52,18 +52,20 @@ final class HlsStartVariant {
 }
 
 /// The start variant for [startBitrate] in [master], loaded from [url]; null
-/// when the playlist has no variants.
+/// when the playlist has no variants. With [maxHeight], variants taller than
+/// it (by `RESOLUTION`) are left out of the choice, unless none is that low.
 HlsStartVariant? hlsStartVariant(
   String master, {
   required Uri url,
   required int startBitrate,
+  int? maxHeight,
 }) {
   final List<String> lines = master.split('\n').map((line) {
     return line.endsWith('\r') ? line.substring(0, line.length - 1) : line;
   }).toList();
 
   // Each variant: its #EXT-X-STREAM-INF line up to and with its URI line.
-  final List<({int first, int last, int bandwidth})> variants = [];
+  final List<({int first, int last, int bandwidth, int? height})> variants = [];
   var index = 0;
   while (index < lines.length) {
     final String line = lines[index];
@@ -77,25 +79,45 @@ HlsStartVariant? hlsStartVariant(
       uriIndex++;
     }
     final int? bandwidth = int.tryParse(hlsAttribute('BANDWIDTH', line) ?? '');
+    final String? resolution = hlsAttribute('RESOLUTION', line);
+    final int? height = resolution == null
+        ? null
+        : int.tryParse(resolution.split('x').last);
     if (uriIndex < lines.length && bandwidth != null) {
-      variants.add((first: index, last: uriIndex, bandwidth: bandwidth));
+      variants.add((
+        first: index,
+        last: uriIndex,
+        bandwidth: bandwidth,
+        height: height,
+      ));
     }
     index = uriIndex + 1;
   }
   if (variants.isEmpty) return null;
 
+  bool fits(int i) {
+    final int? height = variants[i].height;
+    return maxHeight == null || height == null || height <= maxHeight;
+  }
+
+  final bool anyFits =
+      maxHeight == null || variants.indexed.any((v) => fits(v.$1));
   int? chosen;
   for (var i = 0; i < variants.length; i++) {
     final int b = variants[i].bandwidth;
-    if (b <= startBitrate &&
+    if ((!anyFits || fits(i)) &&
+        b <= startBitrate &&
         (chosen == null || b > variants[chosen].bandwidth)) {
       chosen = i;
     }
   }
   if (chosen == null) {
-    chosen = 0;
-    for (var i = 1; i < variants.length; i++) {
-      if (variants[i].bandwidth < variants[chosen!].bandwidth) chosen = i;
+    for (var i = 0; i < variants.length; i++) {
+      if ((!anyFits || fits(i)) &&
+          (chosen == null ||
+              variants[i].bandwidth < variants[chosen].bandwidth)) {
+        chosen = i;
+      }
     }
   }
   final int pick = chosen!;
@@ -171,6 +193,7 @@ String _absolutizingUriAttribute(String line, Uri base) {
 Future<HlsStartVariant?> loadHlsStartVariant(
   Uri master, {
   required int startBitrate,
+  int? maxHeight,
   http.Client? client,
   Duration timeout = const Duration(seconds: 3),
 }) async {
@@ -182,6 +205,7 @@ Future<HlsStartVariant?> loadHlsStartVariant(
       utf8.decode(response.bodyBytes, allowMalformed: true),
       url: master,
       startBitrate: startBitrate,
+      maxHeight: maxHeight,
     );
   } on Object {
     return null;

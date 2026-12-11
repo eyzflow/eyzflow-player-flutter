@@ -211,6 +211,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   late final RecapEpisodePlayer _recapEpisodes = RecapEpisodePlayer(
     drmConfigFor: _episodeDrmConfig,
     newId: () => _nextSystemPlayerId++,
+    startBitrate: () => widget.options.startBitrate,
   )..addListener(_onRecapEpisodesChanged);
 
   void _onRecapEpisodesChanged() {

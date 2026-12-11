@@ -246,4 +246,44 @@ void main() {
       }
     });
   });
+
+  group('hlsStartVariant maxHeight (recap, 720p)', () {
+    test('a high startBitrate starts on the tallest variant within it', () {
+      final HlsStartVariant start = hlsStartVariant(
+        _playlist,
+        url: _master,
+        startBitrate: 20000000,
+        maxHeight: 720,
+      )!;
+      expect(start.bandwidth, 2800000);
+      expect(
+        _variantUris(start.playlist!).first,
+        'https://stream.eyzflow.com/abc/video/720p/index.m3u8',
+      );
+    });
+
+    test('below the limit, startBitrate still decides', () {
+      expect(
+        hlsStartVariant(
+          _playlist,
+          url: _master,
+          startBitrate: 1000000,
+          maxHeight: 720,
+        )!.bandwidth,
+        900000,
+      );
+    });
+
+    test('when every variant is taller, the limit is ignored', () {
+      expect(
+        hlsStartVariant(
+          _playlist,
+          url: _master,
+          startBitrate: 20000000,
+          maxHeight: 240,
+        )!.bandwidth,
+        6000000,
+      );
+    });
+  });
 }
