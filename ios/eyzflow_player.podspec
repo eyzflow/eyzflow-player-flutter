@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'eyzflow_player'
-  s.version          = '0.13.0'
+  s.version          = '0.14.0'
   s.summary          = 'Native playback for the EYZFlow player.'
   s.description      = <<-DESC
 AVPlayer-based playback for eyzflow_player: HLS, FairPlay, AirPlay, Picture-in-Picture
