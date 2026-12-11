@@ -27,6 +27,7 @@ object AndroidPlaybackHost {
         val session: VideoPlayerMediaSessionHandler,
         var allowsPip: Boolean,
         var autoPip: Boolean,
+        val mediaSession: Boolean,
     ) {
         var routeActive = true
         var eligible = false
@@ -134,9 +135,9 @@ object AndroidPlaybackHost {
     }
 
     fun registerController(id: Int, player: VisiblePlaybackPlayer, session: VideoPlayerMediaSessionHandler,
-                           allowsPip: Boolean, autoPip: Boolean) {
+                           allowsPip: Boolean, autoPip: Boolean, mediaSession: Boolean = true) {
         if (entries.containsKey(id)) return
-        val entry = Entry(player, session, allowsPip, autoPip)
+        val entry = Entry(player, session, allowsPip, autoPip, mediaSession)
         entry.listener = object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (!playWhenReady && !entry.applyingVisibility) {
@@ -258,7 +259,7 @@ object AndroidPlaybackHost {
             entry.applyingVisibility = false
             if (entry.eligible && !visible) sendPause(id, entry, if (state.screenInteractive) "hidden" else "screenOff")
             entry.eligible = visible
-            entry.session.setVisible(visible)
+            entry.session.setVisible(visible && entry.mediaSession)
         }
         updatePipParameters()
     }

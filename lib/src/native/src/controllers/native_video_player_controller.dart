@@ -64,6 +64,7 @@ class NativeVideoPlayerController {
     this.allowsExternalPlayback = true,
     this.showNativeControls = true,
     this.androidFullscreenRoute = false,
+    this.androidMediaSession = true,
     this.androidCloseLabel = 'Close player',
     this.androidCastLabel = 'Cast',
     this.preventFullscreenSwipeDismiss = true,
@@ -136,6 +137,10 @@ class NativeVideoPlayerController {
 
   /// Whether Picture-in-Picture mode is allowed
   final bool allowsPictureInPicture;
+
+  /// Android: whether playback shows a media session (system media controls,
+  /// remote play/pause keys). Off for a passive player such as a backdrop.
+  final bool androidMediaSession;
 
   /// Whether PiP can start automatically when app goes to background (iOS 14.2+)
   final bool canStartPictureInPictureAutomatically;
@@ -1189,6 +1194,7 @@ class NativeVideoPlayerController {
         ? false
         : showNativeControls, // Hide native controls if we have custom overlay, otherwise use parameter
     'androidFullscreenRoute': androidFullscreenRoute,
+    'androidMediaSession': androidMediaSession,
     'androidCloseLabel': androidCloseLabel,
     'androidCastLabel': androidCastLabel,
     'isFullScreen': _state.isFullScreen,

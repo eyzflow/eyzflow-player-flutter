@@ -17,6 +17,8 @@ final class NativeBackdropVideo implements EYZFlowBackdropVideo {
         id: _nextBackdropPlayerId++,
         showNativeControls: false,
         androidFullscreenRoute: false,
+        // Not the app's playback: no system media controls or remote keys.
+        androidMediaSession: false,
         allowsPictureInPicture: false,
         canStartPictureInPictureAutomatically: false,
         allowsExternalPlayback: false,
@@ -37,8 +39,6 @@ final class NativeBackdropVideo implements EYZFlowBackdropVideo {
     final NativeVideoPlayerController c = _controller;
     // Waits for the surface the view mounted.
     await c.initialize().timeout(const Duration(seconds: 10));
-    // Not the app's playback: no picture-in-picture, no media session.
-    await c.setAndroidPlayerRouteActive(false);
     if (_closed) return;
     void listener(PlayerActivityEvent event) {
       if (_closed) return;

@@ -150,6 +150,7 @@ class PlayerBackendSession(
             controllerId ?: -(viewId.toInt() + 1), controlPlayer, mediaSessionHandler,
             args?.get("allowsPictureInPicture") as? Boolean ?: false,
             args?.get("canStartPictureInPictureAutomatically") as? Boolean ?: false,
+            args?.get("androidMediaSession") as? Boolean ?: true,
         )
 
         // Setup method handler with callback to update media info
