@@ -1,3 +1,13 @@
+## Unreleased
+
+- Backdrop: `EYZFlowBackdropController` and `EYZFlowBackdropView` play a
+  stream inline behind a page (a title page's trailer, a welcome screen's
+  loop) with no controls, input, session, analytics or watch progress. The
+  player key is still checked. Android and iOS use a bare native player,
+  Tizen uses AVPlay.
+- Android: a player at volume 0 holds no audio focus, so a muted preview no
+  longer pauses another app's audio. Sound asks for focus again.
+
 ## 0.13.0
 
 - Errors (EYF-954): set `onEYZFlowPlayerError` to send the errors the player
