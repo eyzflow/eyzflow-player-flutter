@@ -362,8 +362,9 @@ artwork until it plays. The view stays transparent until then and fades in.
   keeps playing; unmuting asks for focus.
 - **Tizen** uses AVPlay. The picture is a hardware plane, so it keeps the
   video's shape inside the box and does not fade. Only one AVPlay player runs
-  at a time: await `close()` before opening the full player. `loop` seeks back
-  to the start, because AVPlay does not loop.
+  at a time: await `close()` before opening the full player. AVPlay cannot
+  loop, so a `loop` backdrop ends there like any other. AVPlay takes a volume
+  only once playing, so a muted backdrop is muted right after it starts.
 
 Tests can pass a fake `EYZFlowBackdropVideo` through the `video` parameter.
 

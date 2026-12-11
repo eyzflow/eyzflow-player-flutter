@@ -22,7 +22,8 @@ enum EYZFlowBackdropStatus {
   playing,
   paused,
 
-  /// Played to the end without [EYZFlowBackdropController.loop].
+  /// Played to the end without [EYZFlowBackdropController.loop], or on
+  /// Tizen, which cannot loop.
   ended,
 
   /// The key was refused, the stream failed, or there is no player here.
@@ -135,7 +136,7 @@ final class EYZFlowBackdropController extends ChangeNotifier {
 
   static EYZFlowBackdropVideo? _defaultVideo(String? os, bool loop) =>
       switch (os) {
-        'tizen' || 'linux' => AvplayBackdropVideo(loop: loop),
+        'tizen' || 'linux' => AvplayBackdropVideo(),
         'android' || 'ios' => NativeBackdropVideo(loop: loop),
         _ => null,
       };

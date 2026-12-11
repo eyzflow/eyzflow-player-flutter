@@ -11,12 +11,8 @@ import 'backdrop_controller.dart';
 /// Flutter layer, placed where the view lays out: it cannot fade or be
 /// cropped, so it keeps the video's shape inside the box.
 ///
-/// PlusPlayer does not loop, so a looping backdrop seeks back to the start
-/// when it ends.
+/// PlusPlayer cannot loop, so a looping backdrop ends here like any other.
 final class AvplayBackdropVideo implements EYZFlowBackdropVideo {
-  AvplayBackdropVideo({required this.loop});
-
-  final bool loop;
   VideoPlayerController? _controller;
   VoidCallback? _listener;
   var _closed = false;
@@ -42,11 +38,7 @@ final class AvplayBackdropVideo implements EYZFlowBackdropVideo {
       if (value.hasError) return onEvent(EYZFlowBackdropVideoEvent.failed);
       if (value.isCompleted && !ended) {
         ended = true;
-        if (loop) {
-          unawaited(c.seekTo(Duration.zero).then((_) => c.play()));
-        } else {
-          onEvent(EYZFlowBackdropVideoEvent.ended);
-        }
+        onEvent(EYZFlowBackdropVideoEvent.ended);
         return;
       }
       if (value.isPlaying == playing) return;
@@ -61,9 +53,10 @@ final class AvplayBackdropVideo implements EYZFlowBackdropVideo {
 
     _listener = listener;
     c.addListener(listener);
-    await c.setVolume(muted ? 0 : 1);
-    if (_closed) return;
+    // AVPlay takes a volume only once playing or paused; it starts at full.
     await c.play();
+    if (_closed || !muted) return;
+    await c.setVolume(0);
   }
 
   @override
