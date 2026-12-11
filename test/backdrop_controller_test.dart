@@ -1,20 +1,20 @@
 import 'dart:convert';
 
-import 'package:eyzflow_player/src/backdrop/backdrop_controller.dart';
+import 'package:eyzflow_player/eyzflow_player.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-final class _Video implements BackdropVideo {
+final class _Video implements EYZFlowBackdropVideo {
   final List<String> calls = <String>[];
-  late void Function(BackdropVideoEvent event) emit;
+  late void Function(EYZFlowBackdropVideoEvent event) emit;
 
   @override
   Future<void> open(
     Uri url, {
     required bool muted,
-    required void Function(BackdropVideoEvent event) onEvent,
+    required void Function(EYZFlowBackdropVideoEvent event) onEvent,
   }) async {
     emit = onEvent;
     calls.add('open $url muted=$muted');
@@ -76,10 +76,10 @@ void main() {
       'open https://stream.eyzflow.com/stream-1/master.m3u8 muted=true',
     ]);
 
-    video.emit(BackdropVideoEvent.playing);
+    video.emit(EYZFlowBackdropVideoEvent.playing);
     expect(c.status, EYZFlowBackdropStatus.playing);
     await c.pause();
-    video.emit(BackdropVideoEvent.paused);
+    video.emit(EYZFlowBackdropVideoEvent.paused);
     expect(c.status, EYZFlowBackdropStatus.paused);
     await c.play();
     await c.setMuted(false);
@@ -147,7 +147,7 @@ void main() {
   test('a failed video is released and reported', () async {
     final EYZFlowBackdropController c = backdrop();
     await c.start();
-    video.emit(BackdropVideoEvent.failed);
+    video.emit(EYZFlowBackdropVideoEvent.failed);
     expect(c.status, EYZFlowBackdropStatus.failed);
     expect(c.video, isNull);
     expect(video.calls.last, 'close');
@@ -157,7 +157,7 @@ void main() {
     final EYZFlowBackdropController c = backdrop(os: 'tizen', loop: true);
     await c.start();
     expect(created, <String?>['tizen loop=true']);
-    video.emit(BackdropVideoEvent.ended);
+    video.emit(EYZFlowBackdropVideoEvent.ended);
     expect(c.status, EYZFlowBackdropStatus.ended);
   });
 

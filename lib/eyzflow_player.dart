@@ -23,7 +23,11 @@ export 'src/videoplayer_feature.dart';
 
 // Backdrops: a passive inline player behind a page.
 export 'src/backdrop/backdrop_controller.dart'
-    show EYZFlowBackdropController, EYZFlowBackdropStatus;
+    show
+        EYZFlowBackdropController,
+        EYZFlowBackdropStatus,
+        EYZFlowBackdropVideo,
+        EYZFlowBackdropVideoEvent;
 export 'src/backdrop/backdrop_view.dart';
 
 // Episodes.

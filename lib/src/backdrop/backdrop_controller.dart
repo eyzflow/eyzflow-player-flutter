@@ -31,18 +31,18 @@ enum EYZFlowBackdropStatus {
 }
 
 /// What a backdrop's video reports.
-enum BackdropVideoEvent { playing, paused, ended, failed }
+enum EYZFlowBackdropVideoEvent { playing, paused, ended, failed }
 
 /// The video under a backdrop: one per player backend (Media3 or
 /// AVPlayer through the native plugin, AVPlay on Tizen).
-abstract class BackdropVideo {
+abstract class EYZFlowBackdropVideo {
   /// Loads [url] and plays it from the start at [muted]'s volume, reporting
   /// through [onEvent]. The surface from [build] is mounted before this is
   /// called.
   Future<void> open(
     Uri url, {
     required bool muted,
-    required void Function(BackdropVideoEvent event) onEvent,
+    required void Function(EYZFlowBackdropVideoEvent event) onEvent,
   });
 
   Future<void> play();
@@ -85,7 +85,8 @@ final class EYZFlowBackdropController extends ChangeNotifier {
     this.endpoints = const EYZFlowEndpoints(),
     this._httpClient,
     @visibleForTesting String? debugOperatingSystemOverride,
-    @visibleForTesting BackdropVideo? Function(String? os, bool loop)? video,
+    @visibleForTesting
+    EYZFlowBackdropVideo? Function(String? os, bool loop)? video,
   }) : _os = debugOperatingSystemOverride,
        _videoFor = video ?? _defaultVideo;
 
@@ -107,13 +108,14 @@ final class EYZFlowBackdropController extends ChangeNotifier {
   final EYZFlowEndpoints endpoints;
   final http.Client? _httpClient;
   final String? _os;
-  final BackdropVideo? Function(String? os, bool loop) _videoFor;
+  final EYZFlowBackdropVideo? Function(String? os, bool loop) _videoFor;
 
-  static BackdropVideo? _defaultVideo(String? os, bool loop) => switch (os) {
-    'tizen' || 'linux' => AvplayBackdropVideo(loop: loop),
-    'android' || 'ios' => NativeBackdropVideo(loop: loop),
-    _ => null,
-  };
+  static EYZFlowBackdropVideo? _defaultVideo(String? os, bool loop) =>
+      switch (os) {
+        'tizen' || 'linux' => AvplayBackdropVideo(loop: loop),
+        'android' || 'ios' => NativeBackdropVideo(loop: loop),
+        _ => null,
+      };
 
   EYZFlowBackdropStatus _status = EYZFlowBackdropStatus.idle;
   EYZFlowBackdropStatus get status => _status;
@@ -121,10 +123,10 @@ final class EYZFlowBackdropController extends ChangeNotifier {
   bool _muted;
   bool get muted => _muted;
 
-  BackdropVideo? _video;
+  EYZFlowBackdropVideo? _video;
 
   /// The video while there is one, for `EYZFlowBackdropView`.
-  BackdropVideo? get video => _video;
+  EYZFlowBackdropVideo? get video => _video;
 
   bool _started = false;
   bool _disposed = false;
@@ -136,7 +138,7 @@ final class EYZFlowBackdropController extends ChangeNotifier {
     _set(EYZFlowBackdropStatus.starting);
     final String? os = _os ?? currentOperatingSystem();
     if (!await _checkKey(os) || _disposed) return;
-    final BackdropVideo? video = _videoFor(os, loop);
+    final EYZFlowBackdropVideo? video = _videoFor(os, loop);
     if (video == null) return _set(EYZFlowBackdropStatus.failed);
     _video = video;
     // The view mounts the surface on this; the native player waits for it.
@@ -186,25 +188,25 @@ final class EYZFlowBackdropController extends ChangeNotifier {
     return true;
   }
 
-  void _onEvent(BackdropVideoEvent event) {
+  void _onEvent(EYZFlowBackdropVideoEvent event) {
     if (_disposed) return;
     switch (event) {
-      case BackdropVideoEvent.playing:
+      case EYZFlowBackdropVideoEvent.playing:
         _set(EYZFlowBackdropStatus.playing);
-      case BackdropVideoEvent.paused:
+      case EYZFlowBackdropVideoEvent.paused:
         if (_status == EYZFlowBackdropStatus.playing) {
           _set(EYZFlowBackdropStatus.paused);
         }
-      case BackdropVideoEvent.ended:
+      case EYZFlowBackdropVideoEvent.ended:
         _set(EYZFlowBackdropStatus.ended);
-      case BackdropVideoEvent.failed:
+      case EYZFlowBackdropVideoEvent.failed:
         _fail();
     }
   }
 
   /// A failed video is released at once: the host shows its artwork.
   void _fail() {
-    final BackdropVideo? video = _video;
+    final EYZFlowBackdropVideo? video = _video;
     _video = null;
     _set(EYZFlowBackdropStatus.failed);
     if (video != null) unawaited(video.close());
@@ -232,7 +234,7 @@ final class EYZFlowBackdropController extends ChangeNotifier {
   Future<void> close() async {
     if (_disposed) return;
     _disposed = true;
-    final BackdropVideo? video = _video;
+    final EYZFlowBackdropVideo? video = _video;
     _video = null;
     _status = EYZFlowBackdropStatus.idle;
     if (video != null) await video.close();

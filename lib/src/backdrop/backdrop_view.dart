@@ -25,7 +25,7 @@ final class EYZFlowBackdropView extends StatelessWidget {
         child: ListenableBuilder(
           listenable: controller,
           builder: (BuildContext context, Widget? _) {
-            final BackdropVideo? video = controller.video;
+            final EYZFlowBackdropVideo? video = controller.video;
             if (video == null) return const SizedBox.expand();
             final bool showing = switch (controller.status) {
               EYZFlowBackdropStatus.playing ||

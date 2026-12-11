@@ -11,7 +11,7 @@ var _nextBackdropPlayerId = 1 << 20;
 
 /// A backdrop on the native plugin (Media3 on Android, AVPlayer on iOS): a
 /// bare player like the recap's second player, with no route of its own.
-final class NativeBackdropVideo implements BackdropVideo {
+final class NativeBackdropVideo implements EYZFlowBackdropVideo {
   NativeBackdropVideo({required bool loop})
     : _controller = NativeVideoPlayerController(
         id: _nextBackdropPlayerId++,
@@ -32,7 +32,7 @@ final class NativeBackdropVideo implements BackdropVideo {
   Future<void> open(
     Uri url, {
     required bool muted,
-    required void Function(BackdropVideoEvent event) onEvent,
+    required void Function(EYZFlowBackdropVideoEvent event) onEvent,
   }) async {
     final NativeVideoPlayerController c = _controller;
     // Waits for the surface the view mounted.
@@ -44,13 +44,13 @@ final class NativeBackdropVideo implements BackdropVideo {
       if (_closed) return;
       switch (event.state) {
         case PlayerActivityState.playing:
-          onEvent(BackdropVideoEvent.playing);
+          onEvent(EYZFlowBackdropVideoEvent.playing);
         case PlayerActivityState.paused:
-          onEvent(BackdropVideoEvent.paused);
+          onEvent(EYZFlowBackdropVideoEvent.paused);
         case PlayerActivityState.completed:
-          onEvent(BackdropVideoEvent.ended);
+          onEvent(EYZFlowBackdropVideoEvent.ended);
         case PlayerActivityState.error:
-          onEvent(BackdropVideoEvent.failed);
+          onEvent(EYZFlowBackdropVideoEvent.failed);
         default:
           break;
       }

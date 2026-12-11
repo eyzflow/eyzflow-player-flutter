@@ -13,7 +13,7 @@ import 'backdrop_controller.dart';
 ///
 /// PlusPlayer does not loop, so a looping backdrop seeks back to the start
 /// when it ends.
-final class AvplayBackdropVideo implements BackdropVideo {
+final class AvplayBackdropVideo implements EYZFlowBackdropVideo {
   AvplayBackdropVideo({required this.loop});
 
   final bool loop;
@@ -25,7 +25,7 @@ final class AvplayBackdropVideo implements BackdropVideo {
   Future<void> open(
     Uri url, {
     required bool muted,
-    required void Function(BackdropVideoEvent event) onEvent,
+    required void Function(EYZFlowBackdropVideoEvent event) onEvent,
   }) async {
     final VideoPlayerController c = VideoPlayerController.network(
       url.toString(),
@@ -39,13 +39,13 @@ final class AvplayBackdropVideo implements BackdropVideo {
     void listener() {
       if (_closed) return;
       final VideoPlayerValue value = c.value;
-      if (value.hasError) return onEvent(BackdropVideoEvent.failed);
+      if (value.hasError) return onEvent(EYZFlowBackdropVideoEvent.failed);
       if (value.isCompleted && !ended) {
         ended = true;
         if (loop) {
           unawaited(c.seekTo(Duration.zero).then((_) => c.play()));
         } else {
-          onEvent(BackdropVideoEvent.ended);
+          onEvent(EYZFlowBackdropVideoEvent.ended);
         }
         return;
       }
@@ -54,8 +54,8 @@ final class AvplayBackdropVideo implements BackdropVideo {
       if (value.isPlaying) ended = false;
       onEvent(
         value.isPlaying
-            ? BackdropVideoEvent.playing
-            : BackdropVideoEvent.paused,
+            ? EYZFlowBackdropVideoEvent.playing
+            : EYZFlowBackdropVideoEvent.paused,
       );
     }
 
