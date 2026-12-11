@@ -1,3 +1,13 @@
+## 0.15.0
+
+- Starting quality (EYF-1003): `startBitrate` (bits per second), on the
+  widget or in the player config, sets where adaptive playback starts, so
+  short and background videos no longer open blurry. The widget's value wins
+  over the config's. Android and Android TV start ExoPlayer at that bandwidth
+  estimate until the first segments are measured; iOS loads the master
+  playlist and starts on the highest variant at or below it. Quality keeps
+  adapting afterwards. Not on Tizen yet.
+
 ## 0.13.0
 
 - Errors (EYF-954): set `onEYZFlowPlayerError` to send the errors the player

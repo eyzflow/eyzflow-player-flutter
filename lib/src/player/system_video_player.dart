@@ -39,6 +39,7 @@ import 'player_options.dart';
 import 'recap_episode_player.dart';
 import 'player_policy.dart';
 import 'skip_signal_button.dart';
+import 'hls_start_variant.dart';
 import 'system_drm_config.dart';
 import 'preferred_languages.dart';
 import 'subtitle_preference_store.dart';
@@ -73,6 +74,7 @@ class SystemVideoPlayer extends StatefulWidget {
     this.createAdDriver,
     this.loadAdBreaks,
     this.loadSignals,
+    this.loadStartVariant,
   });
 
   final VideoplayerTarget target;
@@ -87,6 +89,11 @@ class SystemVideoPlayer extends StatefulWidget {
   /// Replaces reading the intro, recap and credits signals from the manifest.
   /// A test seam.
   final Future<List<StreamSignal>> Function(Uri master)? loadSignals;
+
+  /// Replaces loading the master playlist for `startBitrate` on iOS. A test
+  /// seam.
+  final Future<HlsStartVariant?> Function(Uri master, int startBitrate)?
+  loadStartVariant;
 
   /// Records what the viewer watched. Absent in previews and tests, and for
   /// a trailer, which is not something a viewer resumes.
@@ -1045,6 +1052,8 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
       nativeController,
       url: source.hlsStreamUrl.toString(),
       drmConfig: drmConfig,
+      startBitrate: validStartBitrate(widget.options.startBitrate),
+      loadStartVariant: widget.loadStartVariant,
     );
   }
 
@@ -1561,6 +1570,8 @@ final class _SystemPlayerController
     this.controller, {
     required this.url,
     required this.drmConfig,
+    this.startBitrate,
+    this.loadStartVariant,
   }) {
     if (_isAndroid) {
       _startupObserver = _AndroidStartupIntent();
@@ -1578,6 +1589,12 @@ final class _SystemPlayerController
   final NativeVideoPlayerController controller;
   final String url;
   final Map<String, dynamic>? drmConfig;
+
+  /// Where adaptive playback starts (EYF-1003); null: the native player's
+  /// own start.
+  final int? startBitrate;
+  final Future<HlsStartVariant?> Function(Uri master, int startBitrate)?
+  loadStartVariant;
 
   /// Last activity-event error, if any. The plugin exposes no synchronous
   /// "last error" getter, unlike `video_player_avplay`'s
@@ -1612,11 +1629,34 @@ final class _SystemPlayerController
       await controller.setAndroidPlayerRouteActive(true);
     }
     if (_disposed) return;
+    final int? bitrate = startBitrate;
+    String? startPlaylist;
+    // AVPlayer only starts on the playlist's first variant: move the one to
+    // start on there. Without the playlist, iOS keeps its own start.
+    var start = bitrate != null;
+    if (bitrate != null && defaultTargetPlatform == TargetPlatform.iOS) {
+      final Uri master = Uri.parse(url);
+      final HlsStartVariant? variant = await Future.any([
+        (loadStartVariant ?? _loadStartVariant)(master, bitrate),
+        _disposal.future.then((_) => null),
+      ]);
+      if (_disposed) return;
+      start = variant != null;
+      startPlaylist = variant?.playlist;
+    }
     await Future.any([
-      controller.load(url: url, drmConfig: drmConfig),
+      controller.load(
+        url: url,
+        drmConfig: drmConfig,
+        startBitrate: start ? bitrate : null,
+        startPlaylist: startPlaylist,
+      ),
       _disposal.future,
     ]);
   }
+
+  static Future<HlsStartVariant?> _loadStartVariant(Uri master, int bitrate) =>
+      loadHlsStartVariant(master, startBitrate: bitrate);
 
   /// Refreshed on enumeration. Cached because selection addresses the plugin's
   /// own track object, and re-fetching the whole list on every selection is a

@@ -164,6 +164,9 @@ class VideoPlayerMethodHandler(
         val mediaInfo = args["mediaInfo"] as? Map<String, Any>
         val drmConfig = args["drmConfig"] as? Map<*, *>
         val startAtMs = (args["startAtMs"] as? Number)?.toLong() ?: 0L
+        // Where adaptive playback starts (EYF-1003); without it, ExoPlayer's
+        // own start.
+        SharedPlayerManager.startBitrateMeter(player)?.arm((args["startBitrate"] as? Number)?.toLong())
 
         // Store media info in the VideoPlayerView
         updateMediaInfo?.invoke(mediaInfo)

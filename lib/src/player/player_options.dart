@@ -93,6 +93,7 @@ final class PlayerOptions {
     this.skipButtonTypes = const PlayerSkipButtonTypes(),
     this.preferredAudioLanguage,
     this.preferredSubtitleLanguage,
+    this.startBitrate,
   });
 
   /// [PlayerConfig.features] and [PlayerConfig.theme] as the app players
@@ -120,6 +121,7 @@ final class PlayerOptions {
       adCountdownSeconds: config.adCountdownSeconds,
       skipButtons: f.skipButtons,
       skipButtonTypes: config.skipButtonTypes ?? const PlayerSkipButtonTypes(),
+      startBitrate: config.startBitrate,
     );
   }
 
@@ -179,6 +181,12 @@ final class PlayerOptions {
   /// `EYZFlowPlayer.preferredSubtitleLanguage`.
   final String? preferredSubtitleLanguage;
 
+  /// The bitrate playback starts at, in bits per second (Android, Android TV
+  /// and iOS): `EYZFlowPlayer.startBitrate`, else the config's
+  /// `startBitrate`. Null: the native player's own start. Read when the
+  /// stream loads.
+  final int? startBitrate;
+
   /// These options with the app's audio and subtitle languages.
   PlayerOptions withPreferredLanguages({String? audio, String? subtitles}) =>
       PlayerOptions(
@@ -196,6 +204,7 @@ final class PlayerOptions {
         skipButtonTypes: skipButtonTypes,
         preferredAudioLanguage: audio,
         preferredSubtitleLanguage: subtitles,
+        startBitrate: startBitrate,
       );
 
   /// These options with [ads] in place of the config's, e.g. once the
@@ -215,6 +224,7 @@ final class PlayerOptions {
     skipButtonTypes: skipButtonTypes,
     preferredAudioLanguage: preferredAudioLanguage,
     preferredSubtitleLanguage: preferredSubtitleLanguage,
+    startBitrate: startBitrate,
   );
 
   /// These options with [controlsTheme] in place of the current one, e.g.
@@ -235,6 +245,7 @@ final class PlayerOptions {
         skipButtonTypes: skipButtonTypes,
         preferredAudioLanguage: preferredAudioLanguage,
         preferredSubtitleLanguage: preferredSubtitleLanguage,
+        startBitrate: startBitrate,
       );
 
   /// These options with the countdown's switch and length changed; the same
@@ -255,7 +266,28 @@ final class PlayerOptions {
         skipButtonTypes: skipButtonTypes,
         preferredAudioLanguage: preferredAudioLanguage,
         preferredSubtitleLanguage: preferredSubtitleLanguage,
+        startBitrate: startBitrate,
       );
+
+  /// These options with [startBitrate] in place of the config's, e.g. the
+  /// app's `EYZFlowPlayer.startBitrate`.
+  PlayerOptions withStartBitrate(int? startBitrate) => PlayerOptions(
+    controlsTheme: controlsTheme,
+    controls: controls,
+    autoHideControls: autoHideControls,
+    captions: captions,
+    loop: loop,
+    pictureInPicture: pictureInPicture,
+    airPlay: airPlay,
+    ads: ads,
+    adCountdown: adCountdown,
+    adCountdownSeconds: adCountdownSeconds,
+    skipButtons: skipButtons,
+    skipButtonTypes: skipButtonTypes,
+    preferredAudioLanguage: preferredAudioLanguage,
+    preferredSubtitleLanguage: preferredSubtitleLanguage,
+    startBitrate: startBitrate,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -273,7 +305,8 @@ final class PlayerOptions {
       other.skipButtons == skipButtons &&
       other.skipButtonTypes == skipButtonTypes &&
       other.preferredAudioLanguage == preferredAudioLanguage &&
-      other.preferredSubtitleLanguage == preferredSubtitleLanguage;
+      other.preferredSubtitleLanguage == preferredSubtitleLanguage &&
+      other.startBitrate == startBitrate;
 
   @override
   int get hashCode => Object.hash(
@@ -291,6 +324,7 @@ final class PlayerOptions {
     skipButtonTypes,
     preferredAudioLanguage,
     preferredSubtitleLanguage,
+    startBitrate,
   );
 }
 

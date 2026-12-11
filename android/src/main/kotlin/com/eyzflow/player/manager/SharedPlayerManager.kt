@@ -18,6 +18,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import java.util.WeakHashMap
 import com.eyzflow.player.playback.VideoPlayerMediaSessionHandler
 import com.eyzflow.player.handlers.VideoPlayerEventHandler
 import io.flutter.plugin.common.EventChannel
@@ -31,6 +33,13 @@ object SharedPlayerManager {
     private const val TAG = "SharedPlayerManager"
 
     private val players = mutableMapOf<Int, ExoPlayer>()
+
+    /** Each built player's bandwidth meter, for a starting bitrate per load (EYF-1003). */
+    private val startBitrateMeters = WeakHashMap<ExoPlayer, StartBitrateBandwidthMeter>()
+
+    /** The bandwidth meter [buildPlayer] gave [player]; null for a player built elsewhere. */
+    fun startBitrateMeter(player: ExoPlayer): StartBitrateBandwidthMeter? =
+        synchronized(startBitrateMeters) { startBitrateMeters[player] }
     private val playbackControllers = mutableMapOf<Int, VisiblePlaybackPlayer>()
 
     fun getPlaybackController(controllerId: Int): VisiblePlaybackPlayer? = playbackControllers[controllerId]
@@ -179,7 +188,11 @@ object SharedPlayerManager {
                     "forPlayback=$bufferForPlaybackMs afterRebuffer=$bufferForPlaybackAfterRebufferMs"
             )
         }
-        return builder.build()
+        val meter = StartBitrateBandwidthMeter(DefaultBandwidthMeter.getSingletonInstance(context))
+        builder.setBandwidthMeter(meter)
+        val player = builder.build()
+        synchronized(startBitrateMeters) { startBitrateMeters[player] = meter }
+        return player
     }
 
     /**

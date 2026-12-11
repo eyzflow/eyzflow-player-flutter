@@ -94,6 +94,7 @@ class EYZFlowPlayer extends StatefulWidget {
     this.language,
     this.preferredAudioLanguage,
     this.preferredSubtitleLanguage,
+    this.startBitrate,
     this.onLimitReached,
     this.onLicenseError,
     this.onError,
@@ -217,6 +218,13 @@ class EYZFlowPlayer extends StatefulWidget {
   /// the viewer made in the player before (remembered on the TV) wins. Also
   /// the recap's first language. Read when a stream loads.
   final String? preferredSubtitleLanguage;
+
+  /// The bitrate playback starts at, in bits per second, e.g. `20000000` to
+  /// start background and short videos at the top quality instead of
+  /// blurry (Android, Android TV and iOS). Quality still adapts after the
+  /// start. Wins over the config's `startBitrate`; null: the config's, else
+  /// the native player's own start. Read when a stream loads.
+  final int? startBitrate;
 
   final ValueChanged<PlaybackLimitError>? onLimitReached;
   final ValueChanged<PlayerLicenseError>? onLicenseError;
@@ -868,6 +876,9 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
           audio: w.preferredAudioLanguage,
           subtitles: w.preferredSubtitleLanguage,
         );
+    if (w.startBitrate != null) {
+      _options = _options.withStartBitrate(w.startBitrate);
+    }
     // Playback does not wait any longer, but the config's look still
     // matters: ask again and dress the controls in it when it comes.
     if (remote == null && hasConfigId) {

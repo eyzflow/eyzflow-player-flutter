@@ -40,6 +40,7 @@ Navigator.of(context).push(MaterialPageRoute<void>(
     language: 'de',                           // optional: en, de, fr, nl
     preferredAudioLanguage: 'de',             // optional: start in German audio when the stream has it
     preferredSubtitleLanguage: 'de',          // optional: German subtitles from the start, when there
+    startBitrate: 20000000,                   // optional: starting quality in bit/s, see Starting quality
     onLimitReached: (limit) => …,             // STREAM_LIMIT, DEVICE_LIMIT, …
     onLicenseError: (error) => …,             // PLAYER_KEY_INVALID, …
     onPlaybackEvent: (event) => …,            // the host's own analytics
@@ -52,6 +53,30 @@ DRM `access-token` header itself.
 
 `VideoplayerFeatureView(videoSource: …)` is still exported: the player alone,
 with no key check, session or beats, and a ready-made `drmAccessHeader`.
+
+### Starting quality
+
+Adaptive streaming starts low and climbs, so short and background videos can
+look soft for their first seconds. `startBitrate` (bits per second) tells the
+player where to start: `20000000` (20 Mbit/s) starts on the stream's top
+quality. Quality keeps adapting to the network afterwards. Without it the
+player starts as it does today.
+
+- **Android and Android TV:** ExoPlayer takes `startBitrate` as its bandwidth
+  estimate until the first segments are measured (about 2 s or 512 KB of
+  video), then measures as usual. Like any estimate it keeps headroom: the
+  first quality is the highest that fits in about 70% of it, so give a little
+  more than the quality you want to start on.
+- **iOS:** AVPlayer starts on the master playlist's first variant. The player
+  loads the master playlist, picks the highest variant at or below
+  `startBitrate` (the lowest when all are above it), moves it first and plays
+  that playlist; media playlists, segments and FairPlay keys load as before.
+  When the playlist cannot be loaded within 3 s, AVPlayer starts as usual.
+- **Tizen:** not supported yet; AVPlay's player starts as it always does.
+
+A `startBitrate` in the player config (remote or inline) sets it for every
+film that plays with that config; the widget's `startBitrate` wins over it.
+The dashboard does not offer the field yet.
 
 ### What happens
 
@@ -293,6 +318,7 @@ Android and iOS; Android TV and Tizen use the player's own TV overlay):
 | `features.recapVideo` | true: each slide plays its moment of the film (off when missing) | same | – (stills) |
 | `features.recapSound` | true: the moments play with sound at 30% unless the viewer turned it off (off when missing) | same | – |
 | `drm.parameters` | into the DRM `access-token`; `storefront_id` also opens the playback session | same | same |
+| `startBitrate` | the starting quality in bit/s, see [Starting quality](#starting-quality) | same | – |
 | `watchProgress.completedPercent` | from this share of the film on (50–100, default 95; 100: only the end) its watch progress is saved as completed | same | same |
 
 Not honoured anywhere in the apps:

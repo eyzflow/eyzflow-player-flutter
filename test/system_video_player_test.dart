@@ -11,6 +11,7 @@ import 'package:eyzflow_player/src/bloc/videoplayer_feature_bloc.dart';
 import 'package:eyzflow_player/src/player/player_controls.dart';
 import 'package:eyzflow_player/src/player/player_policy.dart';
 import 'package:eyzflow_player/src/player/subtitle_preference_store.dart';
+import 'package:eyzflow_player/src/player/hls_start_variant.dart';
 import 'package:eyzflow_player/src/player/system_video_player.dart';
 
 const VideoplayerTarget _trailerA = VideoplayerTrailerTarget(
@@ -184,6 +185,75 @@ void main() {
     );
     await fixture.dispose();
   });
+  group('startBitrate (EYF-1003)', () {
+    Map<Object?, Object?> loadArguments(_NativeFixture fixture) =>
+        fixture.calls.singleWhere((c) => c.method == 'load').arguments as Map;
+
+    testWidgets('Android: sent with the load, no playlist is fetched', (
+      tester,
+    ) async {
+      final fixture = _NativeFixture(tester);
+      var fetched = false;
+      await fixture.mount(
+        options: const PlayerOptions(startBitrate: 20000000),
+        loadStartVariant: (_, _) async {
+          fetched = true;
+          return null;
+        },
+      );
+      await fixture.ready();
+      final args = loadArguments(fixture);
+      expect(args['startBitrate'], 20000000);
+      expect(args.containsKey('startPlaylist'), isFalse);
+      expect(fetched, isFalse);
+      await fixture.dispose();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('iOS: the reordered playlist goes with the load', (
+      tester,
+    ) async {
+      final fixture = _NativeFixture(tester);
+      Uri? master;
+      await fixture.mount(
+        options: const PlayerOptions(startBitrate: 20000000),
+        loadStartVariant: (url, bitrate) async {
+          master = url;
+          expect(bitrate, 20000000);
+          return const HlsStartVariant(bandwidth: 6000000, playlist: '#EXTM3U');
+        },
+      );
+      await fixture.ready();
+      final args = loadArguments(fixture);
+      expect(master.toString(), args['url']);
+      expect(args['startBitrate'], 20000000);
+      expect(args['startPlaylist'], '#EXTM3U');
+      await fixture.dispose();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('iOS: a playlist that failed to load keeps AVPlayer\'s start', (
+      tester,
+    ) async {
+      final fixture = _NativeFixture(tester);
+      await fixture.mount(
+        options: const PlayerOptions(startBitrate: 20000000),
+        loadStartVariant: (_, _) async => null,
+      );
+      await fixture.ready();
+      final args = loadArguments(fixture);
+      expect(args.containsKey('startBitrate'), isFalse);
+      expect(args.containsKey('startPlaylist'), isFalse);
+      await fixture.dispose();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('without startBitrate nothing changes', (tester) async {
+      final fixture = _NativeFixture(tester);
+      await fixture.mount();
+      await fixture.ready();
+      expect(loadArguments(fixture).containsKey('startBitrate'), isFalse);
+      await fixture.dispose();
+    });
+  });
+
   testWidgets('lateReadyUsesOriginalIntentRevision', (tester) async {
     final fixture = _NativeFixture(tester, delayLoad: true);
     await fixture.mount();
@@ -1266,6 +1336,9 @@ class _NativeFixture {
     VideoplayerTarget? target,
     WatchProgressRecorder? recorder,
     PlaybackEventCallback? onPlaybackEvent,
+    PlayerOptions options = const PlayerOptions(),
+    Future<HlsStartVariant?> Function(Uri master, int startBitrate)?
+    loadStartVariant,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -1278,6 +1351,8 @@ class _NativeFixture {
             useSharedOverlay: tv,
             watchProgressRecorder: recorder ?? this.recorder,
             onPlaybackEvent: onPlaybackEvent,
+            options: options,
+            loadStartVariant: loadStartVariant,
           ),
         ),
       ),
