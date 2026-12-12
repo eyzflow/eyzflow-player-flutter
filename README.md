@@ -408,6 +408,13 @@ await backdrop.close();    // leaving the page
 A clip that is not an EYZFlow stream (an MP4 or another HLS host) plays
 through `EYZFlowBackdropController.url(uri, loop: true)`, with no key check.
 
+Pass `startBitrate` (bits per second, e.g. `20000000`) to open at the top
+quality instead of blurry, as on the full player (see Starting quality). On
+iOS, add `keepStartQuality: true` so AVPlayer cannot drop to the lowest
+quality before its first frame; a backdrop that stands still for 3 seconds
+then plays on from the full playlist. The backdrop does not read the player
+config, so set both here.
+
 `status` is `starting`, `playing`, `paused`, `ended` or `failed`; keep your
 artwork until it plays. The view stays transparent until then and fades in.
 
