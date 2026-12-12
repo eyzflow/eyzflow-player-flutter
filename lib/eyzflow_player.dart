@@ -21,6 +21,15 @@ export 'src/player/tizen_device_diagnostics.dart'
 export 'src/player/watch_progress_recorder.dart';
 export 'src/videoplayer_feature.dart';
 
+// Backdrops: a passive inline player behind a page.
+export 'src/backdrop/backdrop_controller.dart'
+    show
+        EYZFlowBackdropController,
+        EYZFlowBackdropStatus,
+        EYZFlowBackdropVideo,
+        EYZFlowBackdropVideoEvent;
+export 'src/backdrop/backdrop_view.dart';
+
 // Episodes.
 export 'src/episodes/episodes.dart'
     hide noEpisodeNeighbours, EpisodeNeighbours, EpisodeSeason;

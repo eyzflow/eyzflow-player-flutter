@@ -323,6 +323,51 @@ The pieces are exported for hosts that drive playback themselves:
 `PlaybackEventAdapter` and `PlaybackCoordinator`. The code under
 `lib/src/core` imports no Flutter.
 
+## Backdrop
+
+`EYZFlowBackdropController` plays a stream inline behind a page: a trailer
+behind a title page, or a looping clip behind a welcome screen. It has no
+controls, takes no touch, focus or remote input, and records no playback
+session, analytics, watch progress or royalties. The player key is still
+checked when you pass one; a refused key ends in `failed`, and a check that
+could not be made plays on.
+
+```dart
+final backdrop = EYZFlowBackdropController(
+  streamId: trailerStreamId,
+  playerKey: 'pk_…',
+  configId: 'cfg_…', // a config with controls, ads and Cast off
+  muted: true,
+  loop: false,
+)..start();
+
+// Behind your page, over its artwork:
+EYZFlowBackdropView(controller: backdrop);
+
+backdrop.pause();          // e.g. scrolled away
+backdrop.play();
+backdrop.setMuted(false);  // your page's sound button
+await backdrop.close();    // leaving the page
+```
+
+A clip that is not an EYZFlow stream (an MP4 or another HLS host) plays
+through `EYZFlowBackdropController.url(uri, loop: true)`, with no key check.
+
+`status` is `starting`, `playing`, `paused`, `ended` or `failed`; keep your
+artwork until it plays. The view stays transparent until then and fades in.
+
+- **Android and iOS** use a bare native player with no picture-in-picture, no
+  media session and no route of its own. The view crops the video to fill its
+  box. On Android a muted player takes no audio focus, so another app's music
+  keeps playing; unmuting asks for focus.
+- **Tizen** uses AVPlay. The picture is a hardware plane, so it keeps the
+  video's shape inside the box and does not fade. Only one AVPlay player runs
+  at a time: await `close()` before opening the full player. AVPlay cannot
+  loop, so a `loop` backdrop ends there like any other. AVPlay takes a volume
+  only once playing, so a muted backdrop is muted right after it starts.
+
+Tests can pass a fake `EYZFlowBackdropVideo` through the `video` parameter.
+
 ## End screen
 
 Pass the films; the player shows them Netflix-style at the closing credits
