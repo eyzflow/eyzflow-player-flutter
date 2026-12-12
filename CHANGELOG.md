@@ -1,4 +1,4 @@
-## 0.15.0
+## 0.14.0
 
 - Starting quality (EYF-1003): `startBitrate` (bits per second), on the
   widget or in the player config, sets where adaptive playback starts, so
