@@ -5,6 +5,7 @@ import 'package:video_player_avplay/video_player.dart';
 import 'package:video_player_avplay/video_player_platform_interface.dart'
     as avplay;
 
+import '../player/avplay_ad_player.dart' show avplayStreamingProperty;
 import 'backdrop_controller.dart';
 
 /// A backdrop on Tizen's AVPlay. The picture is a hardware plane under the
@@ -22,10 +23,15 @@ final class AvplayBackdropVideo implements EYZFlowBackdropVideo {
     Uri url, {
     required bool muted,
     required void Function(EYZFlowBackdropVideoEvent event) onEvent,
+    int? startBitrate,
+    bool keepStartQuality = false,
   }) async {
+    final bool hls = url.path.endsWith('.m3u8');
     final VideoPlayerController c = VideoPlayerController.network(
       url.toString(),
-      formatHint: url.path.endsWith('.m3u8') ? avplay.VideoFormat.hls : null,
+      formatHint: hls ? avplay.VideoFormat.hls : null,
+      // An MP4 is one file and plays as it is.
+      streamingProperty: hls ? avplayStreamingProperty(startBitrate) : null,
     );
     _controller = c;
     await c.initialize();

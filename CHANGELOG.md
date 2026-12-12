@@ -1,3 +1,15 @@
+## 0.16.0
+
+- Backdrops start at the starting quality too (EYF-1003):
+  `EYZFlowBackdropController` and `EYZFlowBackdropController.url` take
+  `startBitrate` and `keepStartQuality`, as the widget does. Android starts
+  ExoPlayer's estimate there, iOS starts AVPlayer on the highest quality at
+  or below it (with `keepStartQuality`, leaving out the ones below half of it
+  until the picture stands still for 3 seconds), and Tizen passes it to AVPlay
+  for HLS. The backdrop does not read the player config.
+- `EYZFlowBackdropVideo.open` takes `startBitrate` and `keepStartQuality`:
+  a fake passed through `video` needs the two parameters.
+
 ## 0.15.0
 
 - Starting quality (EYF-1003): `startBitrate` (bits per second), on the

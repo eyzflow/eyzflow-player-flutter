@@ -15,10 +15,15 @@ final class _Video implements EYZFlowBackdropVideo {
     Uri url, {
     required bool muted,
     required void Function(EYZFlowBackdropVideoEvent event) onEvent,
+    int? startBitrate,
+    bool keepStartQuality = false,
   }) async {
     emit = onEvent;
     calls.add('open $url muted=$muted');
+    opened = (startBitrate, keepStartQuality);
   }
+
+  (int?, bool)? opened;
 
   @override
   Future<void> play() async => calls.add('play');
@@ -67,6 +72,25 @@ void main() {
       return video;
     },
   );
+
+  test('hands the starting quality to the video', () async {
+    EYZFlowBackdropController make({int? startBitrate, bool keep = false}) =>
+        EYZFlowBackdropController.url(
+          Uri.parse('https://example.com/loop.m3u8'),
+          startBitrate: startBitrate,
+          keepStartQuality: keep,
+          debugOperatingSystemOverride: 'ios',
+          video: (_, _) => video,
+        );
+
+    await make().start();
+    expect(video.opened, (null, false));
+    await make(startBitrate: 20000000, keep: true).start();
+    expect(video.opened, (20000000, true));
+    // Not a positive number: the player's own start.
+    await make(startBitrate: 0).start();
+    expect(video.opened, (null, false));
+  });
 
   test('plays the stream muted, then pauses, resumes and unmutes', () async {
     final EYZFlowBackdropController c = backdrop();

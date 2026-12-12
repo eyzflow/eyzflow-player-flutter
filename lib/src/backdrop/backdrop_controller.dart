@@ -8,6 +8,7 @@ import '../core/player_license.dart';
 import '../core/source.dart';
 import '../flutter/device_context.dart';
 import '../flutter/platform_os.dart';
+import '../native/src/services/hls_start_variant.dart' show validStartBitrate;
 import '../player/player_log.dart';
 import 'avplay_backdrop_video.dart';
 import 'native_backdrop_video.dart';
@@ -39,11 +40,13 @@ enum EYZFlowBackdropVideoEvent { playing, paused, ended, failed }
 abstract class EYZFlowBackdropVideo {
   /// Loads [url] and plays it from the start at [muted]'s volume, reporting
   /// through [onEvent]. The surface from [build] is mounted before this is
-  /// called.
+  /// called. [startBitrate] and [keepStartQuality] are the controller's.
   Future<void> open(
     Uri url, {
     required bool muted,
     required void Function(EYZFlowBackdropVideoEvent event) onEvent,
+    int? startBitrate,
+    bool keepStartQuality = false,
   });
 
   Future<void> play();
@@ -83,6 +86,8 @@ final class EYZFlowBackdropController extends ChangeNotifier {
     this.isTv = false,
     this._muted = true,
     this.loop = false,
+    this.startBitrate,
+    this.keepStartQuality = false,
     this.endpoints = const EYZFlowEndpoints(),
     this._httpClient,
     @visibleForTesting String? debugOperatingSystemOverride,
@@ -99,6 +104,8 @@ final class EYZFlowBackdropController extends ChangeNotifier {
     this.isTv = false,
     this._muted = true,
     this.loop = false,
+    this.startBitrate,
+    this.keepStartQuality = false,
     @visibleForTesting String? debugOperatingSystemOverride,
     @visibleForTesting
     EYZFlowBackdropVideo? Function(String? os, bool loop)? video,
@@ -129,6 +136,21 @@ final class EYZFlowBackdropController extends ChangeNotifier {
 
   /// Starts over at the end instead of ending.
   final bool loop;
+
+  /// The bitrate playback starts at, in bits per second (EYF-1003), e.g.
+  /// 20000000 to open at the top quality instead of blurry; null, or not a
+  /// positive number: each player's own start. Quality still adapts after
+  /// the start. Android starts ExoPlayer's estimate there, Tizen AVPlay's
+  /// `STARTBITRATE`, iOS AVPlayer on the highest quality at or below it.
+  final int? startBitrate;
+
+  /// With [startBitrate], on iOS: also leaves the qualities below half of
+  /// the start one out, so AVPlayer cannot drop to the lowest before its
+  /// first frame, which it does on all but fast connections. If the
+  /// picture stands still for 3 seconds while it should play, the backdrop
+  /// plays on from the full playlist. Off by default: on a slow connection
+  /// the first seconds can wait. Other platforms ignore it.
+  final bool keepStartQuality;
   final EYZFlowEndpoints endpoints;
   final http.Client? _httpClient;
   final String? _os;
@@ -172,6 +194,8 @@ final class EYZFlowBackdropController extends ChangeNotifier {
         url ?? EYZFlowSource(id: streamId!, title: '').hlsStreamUrl,
         muted: _muted,
         onEvent: _onEvent,
+        startBitrate: validStartBitrate(startBitrate),
+        keepStartQuality: keepStartQuality,
       );
     } on Object catch (error) {
       logPlayback('backdrop ${streamId ?? url} failed', error: error);
