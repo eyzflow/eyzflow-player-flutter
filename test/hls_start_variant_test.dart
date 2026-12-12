@@ -233,6 +233,68 @@ void main() {
     });
   });
 
+  group('keepStartQuality in the config', () {
+    test('read from the remote config; off when missing or not true', () {
+      expect(PlayerConfig.defaults.keepStartQuality, isFalse);
+      expect(
+        PlayerConfig.fromJson({'keepStartQuality': true}).keepStartQuality,
+        isTrue,
+      );
+      expect(
+        PlayerConfig.fromJson({'keepStartQuality': 'yes'}).keepStartQuality,
+        isFalse,
+      );
+      expect(
+        PlayerConfig.defaults.toJson().containsKey('keepStartQuality'),
+        isFalse,
+      );
+      expect(
+        PlayerConfig.fromJson({
+          'keepStartQuality': true,
+        }).toJson()['keepStartQuality'],
+        isTrue,
+      );
+    });
+
+    test('the inline config wins, either way', () {
+      final PlayerConfig remote = PlayerConfig.fromJson({
+        'keepStartQuality': true,
+      });
+      expect(
+        mergePlayerConfig(
+          remote,
+          const PlayerConfigOverride(),
+        ).keepStartQuality,
+        isTrue,
+      );
+      expect(
+        mergePlayerConfig(
+          remote,
+          const PlayerConfigOverride(keepStartQuality: false),
+        ).keepStartQuality,
+        isFalse,
+      );
+    });
+
+    test('reaches the player options; the app value wins, null keeps it', () {
+      final PlayerOptions options = PlayerOptions.fromConfig(
+        PlayerConfig.fromJson({
+          'startBitrate': 8000000,
+          'keepStartQuality': true,
+        }),
+      );
+      expect(options.keepStartQuality, isTrue);
+      expect(options.withAds(null).keepStartQuality, isTrue);
+      expect(options.withStartBitrate(20000000).keepStartQuality, isTrue);
+      expect(
+        options
+            .withStartBitrate(20000000, keepStartQuality: false)
+            .keepStartQuality,
+        isFalse,
+      );
+    });
+  });
+
   group('imaAdBitrateKbps', () {
     test('turns startBitrate into kbit/s for IMA', () {
       expect(imaAdBitrateKbps(20000000), 20000);

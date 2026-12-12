@@ -16,7 +16,9 @@
   the start one, so AVPlayer cannot fall back to the lowest before its first
   frame, which it does on all but fast connections. When the video stands
   still for 3 seconds while it should play, the full playlist is reloaded at
-  the same position. New: `PlayerOptions.keepStartQuality`,
+  the same position. Also read from the player config
+  (`PlayerConfig.keepStartQuality`, `PlayerConfigOverride.keepStartQuality`);
+  the widget's value wins. New: `PlayerOptions.keepStartQuality`,
   `hlsStartVariant(floor:)`, `startQualityFloor`, `startFloorPatience`.
 
 ## 0.13.0

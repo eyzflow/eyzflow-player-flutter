@@ -95,7 +95,7 @@ class EYZFlowPlayer extends StatefulWidget {
     this.preferredAudioLanguage,
     this.preferredSubtitleLanguage,
     this.startBitrate,
-    this.keepStartQuality = false,
+    this.keepStartQuality,
     this.onLimitReached,
     this.onLicenseError,
     this.onError,
@@ -230,12 +230,13 @@ class EYZFlowPlayer extends StatefulWidget {
   /// With [startBitrate]: on iOS, also leaves the qualities below half of
   /// the start one out of the playlist, so AVPlayer cannot fall back to the
   /// lowest before it has measured the connection, which it otherwise does
-  /// on all but fast connections. If playback waits for data for 3 seconds,
+  /// on all but fast connections. If playback stands still for 3 seconds,
   /// the player plays on from the full playlist at the same position. Off by
   /// default: on a slow connection the first seconds can stall before that
   /// happens. Suits short and background videos. Android needs none of it:
-  /// ExoPlayer starts on [startBitrate] as it is.
-  final bool keepStartQuality;
+  /// ExoPlayer starts on [startBitrate] as it is. Wins over the config's
+  /// `keepStartQuality`; null: the config's, else off.
+  final bool? keepStartQuality;
 
   final ValueChanged<PlaybackLimitError>? onLimitReached;
   final ValueChanged<PlayerLicenseError>? onLicenseError;
@@ -887,7 +888,7 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
           audio: w.preferredAudioLanguage,
           subtitles: w.preferredSubtitleLanguage,
         );
-    if (w.startBitrate != null || w.keepStartQuality) {
+    if (w.startBitrate != null || w.keepStartQuality != null) {
       _options = _options.withStartBitrate(
         w.startBitrate ?? _options.startBitrate,
         keepStartQuality: w.keepStartQuality,

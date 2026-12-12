@@ -96,7 +96,9 @@ stands still for 3 seconds while it should play (starting, or after a drop in
 speed), the player reloads the full playlist at the same position and plays
 on at a lower quality. It is off by default because of that pause: on a slow
 connection it costs a few seconds before playback goes on. Android ignores
-it: ExoPlayer already starts at `startBitrate`.
+it: ExoPlayer already starts at `startBitrate`. The player config can turn it
+on too (`keepStartQuality`, "Keep the starting quality" in the dashboard);
+the widget's value wins over it.
 
 A `startBitrate` in the player config (remote or inline) sets it for every
 film that plays with that config; the widget's `startBitrate` wins over it.

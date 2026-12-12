@@ -123,6 +123,7 @@ final class PlayerOptions {
       skipButtons: f.skipButtons,
       skipButtonTypes: config.skipButtonTypes ?? const PlayerSkipButtonTypes(),
       startBitrate: config.startBitrate,
+      keepStartQuality: config.keepStartQuality,
     );
   }
 
