@@ -40,6 +40,7 @@ Navigator.of(context).push(MaterialPageRoute<void>(
     language: 'de',                           // optional: en, de, fr, nl
     preferredAudioLanguage: 'de',             // optional: start in German audio when the stream has it
     preferredSubtitleLanguage: 'de',          // optional: German subtitles from the start, when there
+    startBitrate: 20000000,                   // optional: starting quality in bit/s, see Starting quality
     onLimitReached: (limit) => …,             // STREAM_LIMIT, DEVICE_LIMIT, …
     onLicenseError: (error) => …,             // PLAYER_KEY_INVALID, …
     onPlaybackEvent: (event) => …,            // the host's own analytics
@@ -52,6 +53,59 @@ DRM `access-token` header itself.
 
 `VideoplayerFeatureView(videoSource: …)` is still exported: the player alone,
 with no key check, session or beats, and a ready-made `drmAccessHeader`.
+
+### Starting quality
+
+Adaptive streaming starts low and climbs, so short and background videos can
+look soft for their first seconds. `startBitrate` (bits per second) tells the
+player where to start: `20000000` (20 Mbit/s) starts on the stream's top
+quality. Quality keeps adapting to the network afterwards. Without it the
+player starts as it does today.
+
+- **Android and Android TV:** ExoPlayer takes `startBitrate` as its bandwidth
+  estimate until the first segments are measured (about 2 s or 512 KB of
+  video), then measures as usual. Like any estimate it keeps headroom: the
+  first quality is the highest that fits in about 70% of it, so give a little
+  more than the quality you want to start on.
+- **iOS:** AVPlayer starts on the master playlist's first variant. The player
+  loads the master playlist, picks the highest variant at or below
+  `startBitrate` (the lowest when all are above it), moves it first and plays
+  that playlist; media playlists, segments and FairPlay keys load as before.
+  When the playlist cannot be loaded within 3 s, AVPlayer starts as usual.
+- **Tizen:** AVPlay takes it as `ADAPTIVE_INFO` `STARTBITRATE`, set after the
+  stream opens and before it prepares, and adapts from there. The player's
+  own ads start the same way when the ad is HLS; an MP4 ad is a single file.
+- **Ads on Android and iOS:** Google IMA is told to pick the ad's media file
+  at or below `startBitrate` (or the closest one when none is). IMA on iOS
+  prefers an ad's HLS file, which adapts on its own, so there this only picks
+  the file of ads that have MP4 files only.
+
+On iOS, AVPlayer can still step down before the first frame: it measures the
+connection on the small playlist files, reads it as slow and falls back to
+the lowest quality. In our tests that happened on everything but fast
+connections (about 20 Mbit/s and up). `keepStartQuality: true` stops it, for
+short and background videos:
+
+```dart
+EYZFlowPlayer(streamId: id, startBitrate: 20000000, keepStartQuality: true)
+```
+
+The playlist the player serves then leaves out the qualities below half of
+the start one, so AVPlayer has nothing lower to fall back to. If the video
+stands still for 3 seconds while it should play (starting, or after a drop in
+speed), the player reloads the full playlist at the same position and plays
+on at a lower quality. It is off by default because of that pause: on a slow
+connection it costs a few seconds before playback goes on. Android ignores
+it: ExoPlayer already starts at `startBitrate`. The player config can turn it
+on too (`keepStartQuality`, "Keep the starting quality" in the dashboard);
+the widget's value wins over it.
+
+A `startBitrate` in the player config (remote or inline) sets it for every
+film that plays with that config; the widget's `startBitrate` wins over it.
+`NativeVideoPlayerPlaylist` takes `startBitrate` too, for every item, and a
+`NativeVideoPlayerPlaylistItem` can set its own. A season recap's episode
+moments start at the film's `startBitrate` as well, within the recap's 720p.
+The dashboard does not offer the field yet.
 
 ### What happens
 
@@ -293,6 +347,7 @@ Android and iOS; Android TV and Tizen use the player's own TV overlay):
 | `features.recapVideo` | true: each slide plays its moment of the film (off when missing) | same | – (stills) |
 | `features.recapSound` | true: the moments play with sound at 30% unless the viewer turned it off (off when missing) | same | – |
 | `drm.parameters` | into the DRM `access-token`; `storefront_id` also opens the playback session | same | same |
+| `startBitrate` | the starting quality in bit/s, see [Starting quality](#starting-quality) | same | same |
 | `watchProgress.completedPercent` | from this share of the film on (50–100, default 95; 100: only the end) its watch progress is saved as completed | same | same |
 
 Not honoured anywhere in the apps:

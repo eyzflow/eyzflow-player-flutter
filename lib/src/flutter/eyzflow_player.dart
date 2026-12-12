@@ -94,6 +94,8 @@ class EYZFlowPlayer extends StatefulWidget {
     this.language,
     this.preferredAudioLanguage,
     this.preferredSubtitleLanguage,
+    this.startBitrate,
+    this.keepStartQuality,
     this.onLimitReached,
     this.onLicenseError,
     this.onError,
@@ -217,6 +219,24 @@ class EYZFlowPlayer extends StatefulWidget {
   /// the viewer made in the player before (remembered on the TV) wins. Also
   /// the recap's first language. Read when a stream loads.
   final String? preferredSubtitleLanguage;
+
+  /// The bitrate playback starts at, in bits per second, e.g. `20000000` to
+  /// start background and short videos at the top quality instead of
+  /// blurry (Android, Android TV and iOS). Quality still adapts after the
+  /// start. Wins over the config's `startBitrate`; null: the config's, else
+  /// the native player's own start. Read when a stream loads.
+  final int? startBitrate;
+
+  /// With [startBitrate]: on iOS, also leaves the qualities below half of
+  /// the start one out of the playlist, so AVPlayer cannot fall back to the
+  /// lowest before it has measured the connection, which it otherwise does
+  /// on all but fast connections. If playback stands still for 3 seconds,
+  /// the player plays on from the full playlist at the same position. Off by
+  /// default: on a slow connection the first seconds can stall before that
+  /// happens. Suits short and background videos. Android needs none of it:
+  /// ExoPlayer starts on [startBitrate] as it is. Wins over the config's
+  /// `keepStartQuality`; null: the config's, else off.
+  final bool? keepStartQuality;
 
   final ValueChanged<PlaybackLimitError>? onLimitReached;
   final ValueChanged<PlayerLicenseError>? onLicenseError;
@@ -868,6 +888,12 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
           audio: w.preferredAudioLanguage,
           subtitles: w.preferredSubtitleLanguage,
         );
+    if (w.startBitrate != null || w.keepStartQuality != null) {
+      _options = _options.withStartBitrate(
+        w.startBitrate ?? _options.startBitrate,
+        keepStartQuality: w.keepStartQuality,
+      );
+    }
     // Playback does not wait any longer, but the config's look still
     // matters: ask again and dress the controls in it when it comes.
     if (remote == null && hasConfigId) {

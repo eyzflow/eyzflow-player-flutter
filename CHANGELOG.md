@@ -1,3 +1,26 @@
+## 0.15.0
+
+- Starting quality (EYF-1003): `startBitrate` (bits per second), on the
+  widget or in the player config, sets where adaptive playback starts, so
+  short and background videos no longer open blurry. The widget's value wins
+  over the config's. Android and Android TV start ExoPlayer at that bandwidth
+  estimate until the first segments are measured; iOS loads the master
+  playlist and starts on the highest variant at or below it; Tizen passes it
+  to AVPlay as its start bitrate, for the film and for HLS ads. On Android
+  and iOS, IMA picks the ad's media file at or below it.
+  `NativeVideoPlayerPlaylist` and `NativeVideoPlayerPlaylistItem` take
+  `startBitrate` too, and a season recap's episode moments start at it,
+  within the recap's 720p. Quality keeps adapting afterwards.
+- `keepStartQuality` on the widget (iOS, off by default): with
+  `startBitrate`, the served playlist leaves out the qualities below half of
+  the start one, so AVPlayer cannot fall back to the lowest before its first
+  frame, which it does on all but fast connections. When the video stands
+  still for 3 seconds while it should play, the full playlist is reloaded at
+  the same position. Also read from the player config
+  (`PlayerConfig.keepStartQuality`, `PlayerConfigOverride.keepStartQuality`);
+  the widget's value wins. New: `PlayerOptions.keepStartQuality`,
+  `hlsStartVariant(floor:)`, `startQualityFloor`, `startFloorPatience`.
+
 ## 0.14.0
 
 - Backdrop (EYF-1004): `EYZFlowBackdropController` and `EYZFlowBackdropView`

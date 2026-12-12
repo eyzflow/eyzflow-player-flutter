@@ -263,6 +263,8 @@ class NativeVideoPlayerController {
   /// re-load can replay the same request.
   Map<String, String>? _lastLoadHeaders;
   Map<String, dynamic>? _lastLoadDrmConfig;
+  int? _lastLoadStartBitrate;
+  String? _lastLoadStartPlaylist;
 
   /// Method channel wrapper for platform communication
   VideoPlayerMethodChannel? _methodChannel;
@@ -1033,6 +1035,8 @@ class NativeVideoPlayerController {
         url: source,
         headers: _lastLoadHeaders,
         drmConfig: _lastLoadDrmConfig,
+        startBitrate: _lastLoadStartBitrate,
+        startPlaylist: _lastLoadStartPlaylist,
         startAt: _evictionResumePosition,
         force: true,
       );
@@ -1520,12 +1524,21 @@ class NativeVideoPlayerController {
   /// [force] loads even when the current state is `loaded` (the guard that
   /// prevents accidental double-loads). Use it to replace the current video
   /// with a different one, e.g. for playlist advancement.
+  ///
+  /// [startBitrate] (bits per second) is where adaptive playback starts
+  /// (EYF-1003). Android uses it as ExoPlayer's bandwidth estimate until the
+  /// first segments are measured. iOS starts on the master playlist's first
+  /// variant: pass [startPlaylist], the master playlist with the variant to
+  /// start on moved first (see `hlsStartVariant`), or null when it already
+  /// comes first.
   Future<void> load({
     required String url,
     Map<String, String>? headers,
     Map<String, dynamic>? drmConfig,
     List<NativeVideoPlayerSidecarSubtitle>? sidecarSubtitles,
     Duration? startAt,
+    int? startBitrate,
+    String? startPlaylist,
     bool force = false,
   }) async {
     if (!force && _state.activityState.isLoaded) {
@@ -1550,6 +1563,8 @@ class NativeVideoPlayerController {
     // Retained for the eviction re-load (see _reloadEvictedSource).
     _lastLoadHeaders = headers;
     _lastLoadDrmConfig = drmConfig;
+    _lastLoadStartBitrate = startBitrate;
+    _lastLoadStartPlaylist = startPlaylist;
 
     // An A-B range only makes sense for the video it was set on.
     _playbackRange = null;
@@ -1570,6 +1585,8 @@ class NativeVideoPlayerController {
         // non-URL sources render through the Flutter overlay only.
         sidecarSubtitles: _androidSidecarMaps(sidecarSubtitles),
         startAtMs: startAt?.inMilliseconds,
+        startBitrate: startBitrate,
+        startPlaylist: startPlaylist,
       );
 
       // Re-apply the embedded caption text scale to the fresh player item.

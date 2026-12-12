@@ -626,6 +626,8 @@ final class PlayerConfig {
     this.endScreen,
     this.skipButtonTypes,
     this.watchProgress,
+    this.startBitrate,
+    this.keepStartQuality = false,
   });
 
   /// The web player's `DEFAULT_CONFIG`, and the backend's defaults.
@@ -672,6 +674,11 @@ final class PlayerConfig {
         PlayerWatchProgressConfig.fromJson(watchProgress),
       _ => null,
     },
+    startBitrate: switch (json['startBitrate']) {
+      final num n when n.isFinite && n >= 1 => n.round(),
+      _ => null,
+    },
+    keepStartQuality: json['keepStartQuality'] == true,
   );
 
   final String id;
@@ -688,6 +695,15 @@ final class PlayerConfig {
   final PlayerEndScreenConfig? endScreen;
   final PlayerSkipButtonTypes? skipButtonTypes;
   final PlayerWatchProgressConfig? watchProgress;
+
+  /// The bitrate playback starts at, in bits per second, e.g. 20000000 to
+  /// start background and short videos at the top quality; null: the native
+  /// player's own start.
+  final int? startBitrate;
+
+  /// With [startBitrate]: iOS keeps the start quality until playback stands
+  /// still (`EYZFlowPlayer.keepStartQuality`). False by default.
+  final bool keepStartQuality;
 
   /// From this share of a film on (50–100 %), its watch progress is saved as
   /// completed: `watchProgress.completedPercent`, else
@@ -729,6 +745,8 @@ final class PlayerConfig {
     if (skipButtonTypes case final types?) 'skipButtonTypes': types.toJson(),
     if (watchProgress case final watchProgress?)
       'watchProgress': watchProgress.toJson(),
+    'startBitrate': ?startBitrate,
+    if (keepStartQuality) 'keepStartQuality': true,
   };
 }
 
@@ -748,6 +766,8 @@ final class PlayerConfigOverride {
     this.endScreen,
     this.skipButtonTypes,
     this.watchProgress,
+    this.startBitrate,
+    this.keepStartQuality,
   });
 
   final String? id;
@@ -777,6 +797,12 @@ final class PlayerConfigOverride {
 
   /// Merged field by field.
   final PlayerWatchProgressConfig? watchProgress;
+
+  /// Wins over the remote `startBitrate`.
+  final int? startBitrate;
+
+  /// Wins over the remote `keepStartQuality`.
+  final bool? keepStartQuality;
 }
 
 /// The web player's `mergeConfig`: [patch] over [base]. Theme and features
@@ -822,6 +848,8 @@ PlayerConfig mergePlayerConfig(PlayerConfig base, PlayerConfigOverride? patch) {
             w.completedPercent ?? base.watchProgress?.completedPercent,
       ),
     },
+    startBitrate: patch.startBitrate ?? base.startBitrate,
+    keepStartQuality: patch.keepStartQuality ?? base.keepStartQuality,
   );
 }
 

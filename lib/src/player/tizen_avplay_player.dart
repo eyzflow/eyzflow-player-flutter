@@ -25,6 +25,7 @@ import 'package:video_player_avplay/video_player_platform_interface.dart'
 import '../ads/ad_breaks.dart';
 import '../ads/ad_countdown.dart';
 import '../ads/ad_scheduler.dart';
+import '../ads/vast.dart' show VastMediaFile;
 import '../ads/vast_ad_driver.dart';
 import '../ads/vast_loader.dart';
 import '../bloc/player_controls_bloc.dart';
@@ -548,7 +549,12 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
     final VastAdDriver driver = _adDriver = VastAdDriver(
       adTagUrl: ads.adTagUrl,
       loader: VastLoader(client: client, ping: ping),
-      createPlayer: widget.createAdPlayer ?? AvplayAdMediaPlayer.new,
+      createPlayer:
+          widget.createAdPlayer ??
+          (VastMediaFile media) => AvplayAdMediaPlayer(
+            media,
+            startBitrate: widget.options.startBitrate,
+          ),
       ping: ping,
       onPauseContent: () => unawaited(_pauseForAd()),
       onResumeContent: () => unawaited(_resumeAfterAd()),
@@ -708,6 +714,7 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
         playerOptions: <String, dynamic>{
           if (resumeAt != null) 'startPosition': resumeAt.inMilliseconds,
         },
+        streamingProperty: avplayStreamingProperty(widget.options.startBitrate),
       ),
     );
     _controller = controller;

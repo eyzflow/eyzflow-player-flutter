@@ -50,6 +50,13 @@ extension VideoPlayerView {
         let mediaInfo = arguments["mediaInfo"] as? [String: Any]
         let drmConfig = arguments["drmConfig"] as? [String: Any]
         let startAtMs = arguments["startAtMs"] as? Int ?? 0
+        // Where adaptive playback starts (EYF-1003): AVPlayer starts on the
+        // master playlist's first variant, so Dart sends the playlist with
+        // the one to start on moved first (none when it already is).
+        let startsOnFirstVariant = (arguments["startBitrate"] as? Int ?? 0) > 0
+        let startPlaylistLoader = startsOnFirstVariant
+            ? (arguments["startPlaylist"] as? String).flatMap { StartPlaylistLoader(master: url, playlist: $0) }
+            : nil
 
         // New media starts in Auto: clear any manual-quality pin so the
         // viewport cap (if configured) applies again.
@@ -134,10 +141,11 @@ extension VideoPlayerView {
         let asset: AVURLAsset
         
         // Create asset with headers if provided
-        if let headers = headers {
-            asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        let assetOptions: [String: Any]? = headers.map { ["AVURLAssetHTTPHeaderFieldsKey": $0] }
+        if let startPlaylistLoader {
+            asset = startPlaylistLoader.makeAsset(options: assetOptions)
         } else {
-            asset = AVURLAsset(url: url)
+            asset = AVURLAsset(url: url, options: assetOptions)
         }
         
         // Setup DRM if configured. For FairPlay this adds the asset to the
@@ -171,6 +179,10 @@ extension VideoPlayerView {
         }
 
         playerItem = AVPlayerItem(asset: asset)
+        if startsOnFirstVariant, #available(iOS 14.0, *) {
+            playerItem.startsOnFirstEligibleVariant = true
+        }
+        startPlaylistLoader?.retain(by: playerItem)
 
         // The item owns the key session: a shared player that outlives this
         // view (or plays over AirPlay) still gets renewals and later keys.

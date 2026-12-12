@@ -11,6 +11,7 @@ import 'package:eyzflow_player/src/bloc/videoplayer_feature_bloc.dart';
 import 'package:eyzflow_player/src/player/player_controls.dart';
 import 'package:eyzflow_player/src/player/player_policy.dart';
 import 'package:eyzflow_player/src/player/subtitle_preference_store.dart';
+import 'package:eyzflow_player/src/native/src/services/hls_start_variant.dart';
 import 'package:eyzflow_player/src/player/system_video_player.dart';
 
 const VideoplayerTarget _trailerA = VideoplayerTrailerTarget(
@@ -184,6 +185,177 @@ void main() {
     );
     await fixture.dispose();
   });
+  group('startBitrate (EYF-1003)', () {
+    Map<Object?, Object?> loadArguments(_NativeFixture fixture) =>
+        fixture.calls.singleWhere((c) => c.method == 'load').arguments as Map;
+
+    testWidgets('Android: sent with the load, no playlist is fetched', (
+      tester,
+    ) async {
+      final fixture = _NativeFixture(tester);
+      var fetched = false;
+      await fixture.mount(
+        options: const PlayerOptions(startBitrate: 20000000),
+        loadStartVariant: (_, _) async {
+          fetched = true;
+          return null;
+        },
+      );
+      await fixture.ready();
+      final args = loadArguments(fixture);
+      expect(args['startBitrate'], 20000000);
+      expect(args.containsKey('startPlaylist'), isFalse);
+      expect(fetched, isFalse);
+      await fixture.dispose();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('iOS: the reordered playlist goes with the load', (
+      tester,
+    ) async {
+      final fixture = _NativeFixture(tester);
+      Uri? master;
+      await fixture.mount(
+        options: const PlayerOptions(startBitrate: 20000000),
+        loadStartVariant: (url, bitrate) async {
+          master = url;
+          expect(bitrate, 20000000);
+          return const HlsStartVariant(bandwidth: 6000000, playlist: '#EXTM3U');
+        },
+      );
+      await fixture.ready();
+      final args = loadArguments(fixture);
+      expect(master.toString(), args['url']);
+      expect(args['startBitrate'], 20000000);
+      expect(args['startPlaylist'], '#EXTM3U');
+      await fixture.dispose();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('iOS: a playlist that failed to load keeps AVPlayer\'s start', (
+      tester,
+    ) async {
+      final fixture = _NativeFixture(tester);
+      await fixture.mount(
+        options: const PlayerOptions(startBitrate: 20000000),
+        loadStartVariant: (_, _) async => null,
+      );
+      await fixture.ready();
+      final args = loadArguments(fixture);
+      expect(args.containsKey('startBitrate'), isFalse);
+      expect(args.containsKey('startPlaylist'), isFalse);
+      await fixture.dispose();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    group('keepStartQuality', () {
+      List<Map<Object?, Object?>> loads(_NativeFixture fixture) => [
+        for (final c in fixture.calls.where((c) => c.method == 'load'))
+          c.arguments as Map<Object?, Object?>,
+      ];
+      Future<void> mountFloored(_NativeFixture fixture) async {
+        await fixture.mount(
+          options: const PlayerOptions(
+            startBitrate: 20000000,
+            keepStartQuality: true,
+          ),
+          loadStartVariant: (_, _) async =>
+              const HlsStartVariant(bandwidth: 6000000, playlist: '#EXTM3U'),
+        );
+        await fixture.ready();
+      }
+
+      testWidgets('3 s standing still plays on from the full playlist', (
+        tester,
+      ) async {
+        final fixture = _NativeFixture(tester);
+        await mountFloored(fixture);
+        expect(loads(fixture).single['startPlaylist'], '#EXTM3U');
+        await fixture.viewEvent('buffering');
+        await tester.pump(const Duration(seconds: 2));
+        expect(loads(fixture), hasLength(1));
+        // Checked once a second: 3 to 4 seconds after it last moved.
+        await tester.pump(const Duration(seconds: 2));
+        expect(loads(fixture), hasLength(2));
+        final full = loads(fixture).last;
+        expect(full['url'], loads(fixture).first['url']);
+        expect(full.containsKey('startBitrate'), isFalse);
+        expect(full.containsKey('startPlaylist'), isFalse);
+        // It was playing: it plays on.
+        final methods = fixture.calls.map((c) => c.method).toList();
+        expect(
+          methods.lastIndexOf('play'),
+          greaterThan(methods.lastIndexOf('load')),
+        );
+        // Only once: the full playlist is not watched.
+        await fixture.viewEvent('buffering');
+        await tester.pump(const Duration(seconds: 5));
+        expect(loads(fixture), hasLength(2));
+        await fixture.dispose();
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+      testWidgets('moving again within 3 s keeps the floored playlist', (
+        tester,
+      ) async {
+        final fixture = _NativeFixture(tester);
+        await mountFloored(fixture);
+        await fixture.viewEvent('buffering');
+        await tester.pump(const Duration(seconds: 2));
+        await fixture.viewEvent('play');
+        for (var second = 1; second <= 5; second++) {
+          await tester.pump(const Duration(seconds: 1));
+          await fixture.viewEvent('timeUpdate', {
+            'position': second * 1000,
+            'duration': 60000,
+          });
+        }
+        expect(loads(fixture), hasLength(1));
+        // Disposing a playing controller waits for its pause.
+        await fixture.viewEvent('pause');
+        await fixture.dispose();
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+      testWidgets('a start that loads for 3 s plays the full playlist', (
+        tester,
+      ) async {
+        final fixture = _NativeFixture(tester);
+        await fixture.mount(
+          options: const PlayerOptions(
+            startBitrate: 20000000,
+            keepStartQuality: true,
+          ),
+          loadStartVariant: (_, _) async =>
+              const HlsStartVariant(bandwidth: 6000000, playlist: '#EXTM3U'),
+        );
+        await fixture.ready();
+        // The stream never got ready: no duration, no position.
+        await tester.pump(const Duration(seconds: 5));
+        expect(loads(fixture), hasLength(2));
+        expect(loads(fixture).last.containsKey('startPlaylist'), isFalse);
+        await fixture.dispose();
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+      testWidgets('off by default: buffering never reloads', (tester) async {
+        final fixture = _NativeFixture(tester);
+        await fixture.mount(
+          options: const PlayerOptions(startBitrate: 20000000),
+          loadStartVariant: (_, _) async =>
+              const HlsStartVariant(bandwidth: 6000000, playlist: '#EXTM3U'),
+        );
+        await fixture.ready();
+        await fixture.viewEvent('buffering');
+        await tester.pump(const Duration(seconds: 5));
+        expect(loads(fixture), hasLength(1));
+        await fixture.dispose();
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    });
+
+    testWidgets('without startBitrate nothing changes', (tester) async {
+      final fixture = _NativeFixture(tester);
+      await fixture.mount();
+      await fixture.ready();
+      expect(loadArguments(fixture).containsKey('startBitrate'), isFalse);
+      await fixture.dispose();
+    });
+  });
+
   testWidgets('lateReadyUsesOriginalIntentRevision', (tester) async {
     final fixture = _NativeFixture(tester, delayLoad: true);
     await fixture.mount();
@@ -1266,6 +1438,9 @@ class _NativeFixture {
     VideoplayerTarget? target,
     WatchProgressRecorder? recorder,
     PlaybackEventCallback? onPlaybackEvent,
+    PlayerOptions options = const PlayerOptions(),
+    Future<HlsStartVariant?> Function(Uri master, int startBitrate)?
+    loadStartVariant,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -1278,6 +1453,8 @@ class _NativeFixture {
             useSharedOverlay: tv,
             watchProgressRecorder: recorder ?? this.recorder,
             onPlaybackEvent: onPlaybackEvent,
+            options: options,
+            loadStartVariant: loadStartVariant,
           ),
         ),
       ),

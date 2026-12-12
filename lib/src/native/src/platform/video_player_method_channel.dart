@@ -68,6 +68,8 @@ class VideoPlayerMethodChannel {
     Map<String, dynamic>? drmConfig,
     List<Map<String, dynamic>>? sidecarSubtitles,
     int? startAtMs,
+    int? startBitrate,
+    String? startPlaylist,
   }) async {
     final Map<String, Object> params = <String, Object>{
       'url': url,
@@ -93,6 +95,11 @@ class VideoPlayerMethodChannel {
 
     if (startAtMs != null && startAtMs > 0) {
       params['startAtMs'] = startAtMs;
+    }
+
+    if (startBitrate != null && startBitrate > 0) {
+      params['startBitrate'] = startBitrate;
+      if (startPlaylist != null) params['startPlaylist'] = startPlaylist;
     }
 
     await _methodChannel.invokeMethod<void>('load', params);
