@@ -21,6 +21,18 @@
   the widget's value wins. New: `PlayerOptions.keepStartQuality`,
   `hlsStartVariant(floor:)`, `startQualityFloor`, `startFloorPatience`.
 
+## 0.14.0
+
+- Backdrop (EYF-1004): `EYZFlowBackdropController` and `EYZFlowBackdropView`
+  play a stream inline behind a page (a title page's trailer, a welcome
+  screen's clip) with no controls, input, session, analytics or watch
+  progress. The player key is still checked. Android and iOS use a bare
+  native player, Tizen uses AVPlay, which cannot loop, so a looping backdrop
+  ends there. `EYZFlowBackdropController.url` plays any clip by URL (HLS or
+  MP4) without a key check.
+- Android: a player at volume 0 holds no audio focus, so a muted preview no
+  longer pauses another app's audio. Sound asks for focus again.
+
 ## 0.13.0
 
 - Errors (EYF-954): set `onEYZFlowPlayerError` to send the errors the player

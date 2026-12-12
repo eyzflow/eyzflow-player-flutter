@@ -424,12 +424,17 @@ class VideoPlayerMethodHandler(
     }
 
     /**
-     * Sets playback volume
+     * Sets playback volume. A silent player holds no audio focus, so a muted
+     * preview never pauses another app's audio; sound asks for it again.
      */
     private fun handleSetVolume(call: MethodCall, result: MethodChannel.Result) {
         val args = call.arguments as? Map<*, *>
         val volume = args?.get("volume") as? Double
         if (volume != null) {
+            val silent = volume == 0.0
+            if (silent != (player.volume == 0f)) {
+                player.setAudioAttributes(player.audioAttributes, !silent)
+            }
             player.volume = volume.toFloat()
         }
         result.success(null)
