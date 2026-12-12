@@ -1055,6 +1055,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
       url: source.hlsStreamUrl.toString(),
       drmConfig: drmConfig,
       startBitrate: validStartBitrate(widget.options.startBitrate),
+      keepStartQuality: widget.options.keepStartQuality,
       loadStartVariant: widget.loadStartVariant,
     );
   }
@@ -1573,6 +1574,7 @@ final class _SystemPlayerController
     required this.url,
     required this.drmConfig,
     this.startBitrate,
+    this.keepStartQuality = false,
     this.loadStartVariant,
   }) {
     if (_isAndroid) {
@@ -1595,8 +1597,21 @@ final class _SystemPlayerController
   /// Where adaptive playback starts (EYF-1003); null: the native player's
   /// own start.
   final int? startBitrate;
+
+  /// iOS: the start playlist leaves the low qualities out until playback
+  /// stands still for [startFloorPatience] (`keepStartQuality`).
+  final bool keepStartQuality;
   final Future<HlsStartVariant?> Function(Uri master, int startBitrate)?
   loadStartVariant;
+
+  /// Watches the floored start; null once the full playlist plays.
+  Timer? _floorTimer;
+
+  /// [play] was called, and [pause] not since.
+  bool _playRequested = false;
+
+  /// The full playlist replaced the floored one and is ready.
+  final Completer<void> _fullPlaylistLoaded = Completer<void>();
 
   /// Last activity-event error, if any. The plugin exposes no synchronous
   /// "last error" getter, unlike `video_player_avplay`'s
@@ -1646,6 +1661,7 @@ final class _SystemPlayerController
       start = variant != null;
       startPlaylist = variant?.playlist;
     }
+    if (keepStartQuality && startPlaylist != null) _watchStartFloor();
     await Future.any([
       controller.load(
         url: url,
@@ -1654,11 +1670,80 @@ final class _SystemPlayerController
         startPlaylist: startPlaylist,
       ),
       _disposal.future,
+      // The native load answers once its item is ready, which a replaced
+      // item never is: the full playlist's load stands in for it.
+      _fullPlaylistLoaded.future,
     ]);
   }
 
-  static Future<HlsStartVariant?> _loadStartVariant(Uri master, int bitrate) =>
-      loadHlsStartVariant(master, startBitrate: bitrate);
+  Future<HlsStartVariant?> _loadStartVariant(Uri master, int bitrate) =>
+      loadHlsStartVariant(
+        master,
+        startBitrate: bitrate,
+        floor: keepStartQuality ? startQualityFloor : null,
+      );
+
+  /// The floored start playlist not moving for [startFloorPatience] while
+  /// it should play (starting, or after a drop in speed) gets the full
+  /// playlist. Read from the position, not from buffering events: AVPlayer
+  /// also waits with data in its buffer, while switching quality, and the
+  /// plugin reports buffering only once the buffer is empty.
+  void _watchStartFloor() {
+    var last = controller.currentPosition;
+    var lastState = controller.activityState;
+    var still = 0;
+    _floorTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final Duration position = controller.currentPosition;
+      final PlayerActivityState state = controller.activityState;
+      if (position != last || state != lastState || !_wantsToPlay(state)) {
+        last = position;
+        lastState = state;
+        still = 0;
+        return;
+      }
+      still++;
+      if (still >= startFloorPatience.inSeconds) unawaited(_dropStartFloor());
+    });
+  }
+
+  /// Should be moving: asked to play (and not paused since), or still
+  /// loading the start (no duration yet: the app plays once it is ready),
+  /// and not paused, ended or failed on its own.
+  bool _wantsToPlay(PlayerActivityState state) =>
+      (_playRequested || controller.duration == Duration.zero) &&
+      switch (state) {
+        PlayerActivityState.paused ||
+        PlayerActivityState.completed ||
+        PlayerActivityState.stopped ||
+        PlayerActivityState.error ||
+        PlayerActivityState.idle => false,
+        _ => true,
+      };
+
+  void _stopStartFloorWatch() {
+    _floorTimer?.cancel();
+    _floorTimer = null;
+  }
+
+  /// Plays on from the full playlist, at the same position.
+  Future<void> _dropStartFloor() async {
+    _stopStartFloorWatch();
+    if (_disposed) return;
+    logPlayback('native_player start floor dropped');
+    await Future.any([
+      controller.load(
+        url: url,
+        drmConfig: drmConfig,
+        startAt: controller.currentPosition,
+        force: true,
+      ),
+      _disposal.future,
+    ]);
+    if (!_fullPlaylistLoaded.isCompleted) _fullPlaylistLoaded.complete();
+    // Still starting up: the first play is yet to come.
+    if (_disposed || !_playRequested) return;
+    await controller.play();
+  }
 
   /// Refreshed on enumeration. Cached because selection addresses the plugin's
   /// own track object, and re-fetching the whole list on every selection is a
@@ -1736,6 +1821,7 @@ final class _SystemPlayerController
   @override
   Future<void> play() async {
     if (_disposed) return;
+    _playRequested = true;
     if (_isAndroid && _firstPlay) {
       _firstPlay = false;
       if (!_startupCancelled && _startupRevision != null) {
@@ -1747,7 +1833,10 @@ final class _SystemPlayerController
   }
 
   @override
-  Future<void> pause() => controller.pause();
+  Future<void> pause() {
+    _playRequested = false;
+    return controller.pause();
+  }
 
   @override
   Future<void> seekTo(Duration position) => controller.seekTo(position);
@@ -1799,6 +1888,7 @@ final class _SystemPlayerController
     if (_disposed) return Future<void>.value();
     _disposed = true;
     _disposal.complete();
+    _stopStartFloorWatch();
     _startupObserver?.dispose();
     _startupObserver = null;
     unawaited(controller.setAndroidPlayerRouteActive(false));

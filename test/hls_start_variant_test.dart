@@ -286,4 +286,50 @@ void main() {
       );
     });
   });
+
+  group('hlsStartVariant floor (keepStartQuality)', () {
+    test('variants below that share of the start one are left out', () {
+      final HlsStartVariant start = hlsStartVariant(
+        _playlist,
+        url: _master,
+        startBitrate: 20000000,
+        floor: startQualityFloor,
+      )!;
+      expect(start.bandwidth, 6000000);
+      final String playlist = start.playlist!;
+      expect(_variantUris(playlist), [
+        'https://stream.eyzflow.com/abc/video/1080p/index.m3u8',
+      ]);
+      // Audio and I-frame playlists stay.
+      expect(playlist, contains('#EXT-X-MEDIA:TYPE=AUDIO'));
+      expect(playlist, contains('#EXT-X-I-FRAME-STREAM-INF'));
+    });
+
+    test('variants at or above the floor stay, the start one first', () {
+      final HlsStartVariant start = hlsStartVariant(
+        _playlist,
+        url: _master,
+        startBitrate: 3000000,
+        floor: 0.3,
+      )!;
+      expect(start.bandwidth, 2800000);
+      expect(_variantUris(start.playlist!), [
+        'https://stream.eyzflow.com/abc/video/720p/index.m3u8',
+        'https://stream.eyzflow.com/abc/video/360p/index.m3u8',
+        'https://stream.eyzflow.com/abc/video/1080p/index.m3u8',
+      ]);
+    });
+
+    test('nothing below the start variant: the original plays', () {
+      expect(
+        hlsStartVariant(
+          _playlist,
+          url: _master,
+          startBitrate: 100000,
+          floor: startQualityFloor,
+        )!.playlist,
+        isNull,
+      );
+    });
+  });
 }

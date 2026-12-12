@@ -51,14 +51,28 @@ final class HlsStartVariant {
   int get hashCode => Object.hash(bandwidth, playlist);
 }
 
+/// `keepStartQuality`'s floor: qualities below half of the start one are
+/// left out of the start playlist.
+const double startQualityFloor = 0.5;
+
+/// How long a floored start may wait for data before the full playlist
+/// takes over.
+const Duration startFloorPatience = Duration(seconds: 3);
+
 /// The start variant for [startBitrate] in [master], loaded from [url]; null
 /// when the playlist has no variants. With [maxHeight], variants taller than
 /// it (by `RESOLUTION`) are left out of the choice, unless none is that low.
+///
+/// With [floor] (a share of the start variant's `BANDWIDTH`, e.g. 0.5),
+/// variants below it are left out of the playlist: AVPlayer drops from the
+/// first variant after its first, latency-bound reading, and without them it
+/// cannot start lower. It cannot go lower for the rest of playback either.
 HlsStartVariant? hlsStartVariant(
   String master, {
   required Uri url,
   required int startBitrate,
   int? maxHeight,
+  double? floor,
 }) {
   final List<String> lines = master.split('\n').map((line) {
     return line.endsWith('\r') ? line.substring(0, line.length - 1) : line;
@@ -122,7 +136,15 @@ HlsStartVariant? hlsStartVariant(
   }
   final int pick = chosen!;
   final int bandwidth = variants[pick].bandwidth;
-  if (pick == 0) return HlsStartVariant(bandwidth: bandwidth);
+  final List<int> dropped = floor == null
+      ? const <int>[]
+      : [
+          for (var i = 0; i < variants.length; i++)
+            if (variants[i].bandwidth < bandwidth * floor) i,
+        ];
+  if (pick == 0 && dropped.isEmpty) {
+    return HlsStartVariant(bandwidth: bandwidth);
+  }
 
   // Absolute URIs: the playlist is served from another URL than [url].
   for (var i = 0; i < lines.length; i++) {
@@ -137,7 +159,13 @@ HlsStartVariant? hlsStartVariant(
     variants[pick].first,
     variants[pick].last + 1,
   );
-  lines.removeRange(variants[pick].first, variants[pick].last + 1);
+  // Later ranges first, so the earlier ones keep their place.
+  for (final int i in [
+    pick,
+    ...dropped,
+  ]..sort((a, b) => variants[b].first.compareTo(variants[a].first))) {
+    lines.removeRange(variants[i].first, variants[i].last + 1);
+  }
   lines.insertAll(variants[0].first, moved);
   return HlsStartVariant(bandwidth: bandwidth, playlist: lines.join('\n'));
 }
@@ -194,6 +222,7 @@ Future<HlsStartVariant?> loadHlsStartVariant(
   Uri master, {
   required int startBitrate,
   int? maxHeight,
+  double? floor,
   http.Client? client,
   Duration timeout = const Duration(seconds: 3),
 }) async {
@@ -206,6 +235,7 @@ Future<HlsStartVariant?> loadHlsStartVariant(
       url: master,
       startBitrate: startBitrate,
       maxHeight: maxHeight,
+      floor: floor,
     );
   } on Object {
     return null;

@@ -94,6 +94,7 @@ final class PlayerOptions {
     this.preferredAudioLanguage,
     this.preferredSubtitleLanguage,
     this.startBitrate,
+    this.keepStartQuality = false,
   });
 
   /// [PlayerConfig.features] and [PlayerConfig.theme] as the app players
@@ -187,6 +188,11 @@ final class PlayerOptions {
   /// stream loads.
   final int? startBitrate;
 
+  /// With [startBitrate], iOS also leaves the qualities below half of the
+  /// start one out of the playlist until playback stalls:
+  /// `EYZFlowPlayer.keepStartQuality`. Off by default.
+  final bool keepStartQuality;
+
   /// These options with the app's audio and subtitle languages.
   PlayerOptions withPreferredLanguages({String? audio, String? subtitles}) =>
       PlayerOptions(
@@ -205,6 +211,7 @@ final class PlayerOptions {
         preferredAudioLanguage: audio,
         preferredSubtitleLanguage: subtitles,
         startBitrate: startBitrate,
+        keepStartQuality: keepStartQuality,
       );
 
   /// These options with [ads] in place of the config's, e.g. once the
@@ -225,6 +232,7 @@ final class PlayerOptions {
     preferredAudioLanguage: preferredAudioLanguage,
     preferredSubtitleLanguage: preferredSubtitleLanguage,
     startBitrate: startBitrate,
+    keepStartQuality: keepStartQuality,
   );
 
   /// These options with [controlsTheme] in place of the current one, e.g.
@@ -246,6 +254,7 @@ final class PlayerOptions {
         preferredAudioLanguage: preferredAudioLanguage,
         preferredSubtitleLanguage: preferredSubtitleLanguage,
         startBitrate: startBitrate,
+        keepStartQuality: keepStartQuality,
       );
 
   /// These options with the countdown's switch and length changed; the same
@@ -267,27 +276,30 @@ final class PlayerOptions {
         preferredAudioLanguage: preferredAudioLanguage,
         preferredSubtitleLanguage: preferredSubtitleLanguage,
         startBitrate: startBitrate,
+        keepStartQuality: keepStartQuality,
       );
 
   /// These options with [startBitrate] in place of the config's, e.g. the
-  /// app's `EYZFlowPlayer.startBitrate`.
-  PlayerOptions withStartBitrate(int? startBitrate) => PlayerOptions(
-    controlsTheme: controlsTheme,
-    controls: controls,
-    autoHideControls: autoHideControls,
-    captions: captions,
-    loop: loop,
-    pictureInPicture: pictureInPicture,
-    airPlay: airPlay,
-    ads: ads,
-    adCountdown: adCountdown,
-    adCountdownSeconds: adCountdownSeconds,
-    skipButtons: skipButtons,
-    skipButtonTypes: skipButtonTypes,
-    preferredAudioLanguage: preferredAudioLanguage,
-    preferredSubtitleLanguage: preferredSubtitleLanguage,
-    startBitrate: startBitrate,
-  );
+  /// app's `EYZFlowPlayer.startBitrate`, and [keepStartQuality] when given.
+  PlayerOptions withStartBitrate(int? startBitrate, {bool? keepStartQuality}) =>
+      PlayerOptions(
+        controlsTheme: controlsTheme,
+        controls: controls,
+        autoHideControls: autoHideControls,
+        captions: captions,
+        loop: loop,
+        pictureInPicture: pictureInPicture,
+        airPlay: airPlay,
+        ads: ads,
+        adCountdown: adCountdown,
+        adCountdownSeconds: adCountdownSeconds,
+        skipButtons: skipButtons,
+        skipButtonTypes: skipButtonTypes,
+        preferredAudioLanguage: preferredAudioLanguage,
+        preferredSubtitleLanguage: preferredSubtitleLanguage,
+        startBitrate: startBitrate,
+        keepStartQuality: keepStartQuality ?? this.keepStartQuality,
+      );
 
   @override
   bool operator ==(Object other) =>

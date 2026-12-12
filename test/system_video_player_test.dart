@@ -245,6 +245,108 @@ void main() {
       await fixture.dispose();
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
+    group('keepStartQuality', () {
+      List<Map<Object?, Object?>> loads(_NativeFixture fixture) => [
+        for (final c in fixture.calls.where((c) => c.method == 'load'))
+          c.arguments as Map<Object?, Object?>,
+      ];
+      Future<void> mountFloored(_NativeFixture fixture) async {
+        await fixture.mount(
+          options: const PlayerOptions(
+            startBitrate: 20000000,
+            keepStartQuality: true,
+          ),
+          loadStartVariant: (_, _) async =>
+              const HlsStartVariant(bandwidth: 6000000, playlist: '#EXTM3U'),
+        );
+        await fixture.ready();
+      }
+
+      testWidgets('3 s standing still plays on from the full playlist', (
+        tester,
+      ) async {
+        final fixture = _NativeFixture(tester);
+        await mountFloored(fixture);
+        expect(loads(fixture).single['startPlaylist'], '#EXTM3U');
+        await fixture.viewEvent('buffering');
+        await tester.pump(const Duration(seconds: 2));
+        expect(loads(fixture), hasLength(1));
+        // Checked once a second: 3 to 4 seconds after it last moved.
+        await tester.pump(const Duration(seconds: 2));
+        expect(loads(fixture), hasLength(2));
+        final full = loads(fixture).last;
+        expect(full['url'], loads(fixture).first['url']);
+        expect(full.containsKey('startBitrate'), isFalse);
+        expect(full.containsKey('startPlaylist'), isFalse);
+        // It was playing: it plays on.
+        final methods = fixture.calls.map((c) => c.method).toList();
+        expect(
+          methods.lastIndexOf('play'),
+          greaterThan(methods.lastIndexOf('load')),
+        );
+        // Only once: the full playlist is not watched.
+        await fixture.viewEvent('buffering');
+        await tester.pump(const Duration(seconds: 5));
+        expect(loads(fixture), hasLength(2));
+        await fixture.dispose();
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+      testWidgets('moving again within 3 s keeps the floored playlist', (
+        tester,
+      ) async {
+        final fixture = _NativeFixture(tester);
+        await mountFloored(fixture);
+        await fixture.viewEvent('buffering');
+        await tester.pump(const Duration(seconds: 2));
+        await fixture.viewEvent('play');
+        for (var second = 1; second <= 5; second++) {
+          await tester.pump(const Duration(seconds: 1));
+          await fixture.viewEvent('timeUpdate', {
+            'position': second * 1000,
+            'duration': 60000,
+          });
+        }
+        expect(loads(fixture), hasLength(1));
+        // Disposing a playing controller waits for its pause.
+        await fixture.viewEvent('pause');
+        await fixture.dispose();
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+      testWidgets('a start that loads for 3 s plays the full playlist', (
+        tester,
+      ) async {
+        final fixture = _NativeFixture(tester);
+        await fixture.mount(
+          options: const PlayerOptions(
+            startBitrate: 20000000,
+            keepStartQuality: true,
+          ),
+          loadStartVariant: (_, _) async =>
+              const HlsStartVariant(bandwidth: 6000000, playlist: '#EXTM3U'),
+        );
+        await fixture.ready();
+        // The stream never got ready: no duration, no position.
+        await tester.pump(const Duration(seconds: 5));
+        expect(loads(fixture), hasLength(2));
+        expect(loads(fixture).last.containsKey('startPlaylist'), isFalse);
+        await fixture.dispose();
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+      testWidgets('off by default: buffering never reloads', (tester) async {
+        final fixture = _NativeFixture(tester);
+        await fixture.mount(
+          options: const PlayerOptions(startBitrate: 20000000),
+          loadStartVariant: (_, _) async =>
+              const HlsStartVariant(bandwidth: 6000000, playlist: '#EXTM3U'),
+        );
+        await fixture.ready();
+        await fixture.viewEvent('buffering');
+        await tester.pump(const Duration(seconds: 5));
+        expect(loads(fixture), hasLength(1));
+        await fixture.dispose();
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+    });
+
     testWidgets('without startBitrate nothing changes', (tester) async {
       final fixture = _NativeFixture(tester);
       await fixture.mount();

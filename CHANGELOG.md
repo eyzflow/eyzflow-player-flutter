@@ -11,6 +11,13 @@
   `NativeVideoPlayerPlaylist` and `NativeVideoPlayerPlaylistItem` take
   `startBitrate` too, and a season recap's episode moments start at it,
   within the recap's 720p. Quality keeps adapting afterwards.
+- `keepStartQuality` on the widget (iOS, off by default): with
+  `startBitrate`, the served playlist leaves out the qualities below half of
+  the start one, so AVPlayer cannot fall back to the lowest before its first
+  frame, which it does on all but fast connections. When the video stands
+  still for 3 seconds while it should play, the full playlist is reloaded at
+  the same position. New: `PlayerOptions.keepStartQuality`,
+  `hlsStartVariant(floor:)`, `startQualityFloor`, `startFloorPatience`.
 
 ## 0.13.0
 

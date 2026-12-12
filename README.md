@@ -76,8 +76,27 @@ player starts as it does today.
   stream opens and before it prepares, and adapts from there. The player's
   own ads start the same way when the ad is HLS; an MP4 ad is a single file.
 - **Ads on Android and iOS:** Google IMA is told to pick the ad's media file
-  at or below `startBitrate` (or the closest one when none is), so ads start
-  at the same quality as the film.
+  at or below `startBitrate` (or the closest one when none is). IMA on iOS
+  prefers an ad's HLS file, which adapts on its own, so there this only picks
+  the file of ads that have MP4 files only.
+
+On iOS, AVPlayer can still step down before the first frame: it measures the
+connection on the small playlist files, reads it as slow and falls back to
+the lowest quality. In our tests that happened on everything but fast
+connections (about 20 Mbit/s and up). `keepStartQuality: true` stops it, for
+short and background videos:
+
+```dart
+EYZFlowPlayer(streamId: id, startBitrate: 20000000, keepStartQuality: true)
+```
+
+The playlist the player serves then leaves out the qualities below half of
+the start one, so AVPlayer has nothing lower to fall back to. If the video
+stands still for 3 seconds while it should play (starting, or after a drop in
+speed), the player reloads the full playlist at the same position and plays
+on at a lower quality. It is off by default because of that pause: on a slow
+connection it costs a few seconds before playback goes on. Android ignores
+it: ExoPlayer already starts at `startBitrate`.
 
 A `startBitrate` in the player config (remote or inline) sets it for every
 film that plays with that config; the widget's `startBitrate` wins over it.
