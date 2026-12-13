@@ -717,6 +717,167 @@ void main() {
     await tester.pump(const Duration(seconds: 31));
   });
 
+  testWidgets('a hidden overlay wakes on OK without pausing (EYF-1042)', (
+    tester,
+  ) async {
+    final p = _FakePlayback();
+    final bloc = _bloc(p);
+    bloc.add(
+      const PlayerControlsValueTicked(
+        position: Duration(seconds: 60),
+        duration: Duration(seconds: 600),
+        isPlaying: true,
+      ),
+    );
+    await tester.pumpWidget(_harness(bloc));
+    await tester.pump();
+
+    bloc.add(const PlayerControlsHideRequested());
+    await tester.pump();
+    await tester.pump();
+    expect(bloc.state.visible, isFalse);
+    expect(focusedControl(), 'playPause');
+
+    // The first OK only brings the overlay back, on Play/Pause.
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pump();
+    await tester.pump();
+    expect(p.pauseCount, 0);
+    expect(bloc.state.visible, isTrue);
+    expect(focusedControl(), 'playPause');
+
+    // With the overlay up, OK presses Play/Pause.
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pump();
+    expect(p.pauseCount, 1);
+
+    // Enter behaves as OK.
+    bloc.add(const PlayerControlsHideRequested());
+    await tester.pump();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    expect(p.pauseCount, 1);
+    expect(bloc.state.visible, isTrue);
+    await tester.pump(const Duration(seconds: 31));
+  });
+
+  group('skip button over the video (EYF-1042)', () {
+    const credits = StreamSignal(
+      id: 's1',
+      type: StreamSignalType.openingCredits,
+      start: Duration(seconds: 50),
+      end: Duration(seconds: 90),
+    );
+
+    Future<
+      (
+        PlayerControlsBloc,
+        _FakePlayback,
+        ValueNotifier<StreamSignal?>,
+        List<int>,
+      )
+    >
+    pump(WidgetTester tester, {StreamSignal? initial}) async {
+      final p = _FakePlayback();
+      final bloc = _bloc(p);
+      bloc.add(
+        const PlayerControlsValueTicked(
+          position: Duration(seconds: 60),
+          duration: Duration(seconds: 600),
+          isPlaying: true,
+        ),
+      );
+      final signal = ValueNotifier<StreamSignal?>(initial);
+      addTearDown(signal.dispose);
+      final skips = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BlocProvider<PlayerControlsBloc>.value(
+              value: bloc,
+              child: PlayerControls(
+                title: 'Film A',
+                signal: signal,
+                onSkipSignal: () => skips.add(1),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return (bloc, p, signal, skips);
+    }
+
+    Future<void> hide(WidgetTester tester, PlayerControlsBloc bloc) async {
+      bloc.add(const PlayerControlsHideRequested());
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+    }
+
+    testWidgets('credits starting while hidden: OK skips', (tester) async {
+      final (bloc, p, signal, skips) = await pump(tester);
+      await hide(tester, bloc);
+      signal.value = credits;
+      await tester.pump();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(skips, [1]);
+      expect(p.pauseCount, 0);
+      await tester.pump(const Duration(seconds: 31));
+    });
+
+    testWidgets('credits starting while shown, then auto-hide: OK skips', (
+      tester,
+    ) async {
+      final (bloc, p, signal, skips) = await pump(tester);
+      signal.value = credits;
+      await tester.pump();
+      await hide(tester, bloc);
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(skips, [1]);
+      expect(p.pauseCount, 0);
+      await tester.pump(const Duration(seconds: 31));
+    });
+
+    testWidgets('credits already running at start, overlay hidden: OK skips', (
+      tester,
+    ) async {
+      final (bloc, p, signal, skips) = await pump(tester, initial: credits);
+      await hide(tester, bloc);
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(skips, [1]);
+      expect(p.pauseCount, 0);
+      await tester.pump(const Duration(seconds: 31));
+    });
+
+    testWidgets('the controls shown and hidden again: OK skips', (
+      tester,
+    ) async {
+      final (bloc, _, _, skips) = await pump(tester, initial: credits);
+      await hide(tester, bloc);
+      // An arrow wakes the overlay without acting.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.pump();
+      expect(bloc.state.visible, isTrue);
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(bloc.state.visible, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(skips, [1]);
+      await tester.pump(const Duration(seconds: 31));
+    });
+  });
+
   testWidgets('a bloc that starts hidden opens the film without the overlay', (
     tester,
   ) async {
