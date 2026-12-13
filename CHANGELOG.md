@@ -1,4 +1,4 @@
-## Unreleased
+## 0.16.1
 
 - TV remote (EYF-1042): with the controls hidden, OK (and Enter) only brings
   them back, on Play/Pause; it no longer pauses the film on the same press.
