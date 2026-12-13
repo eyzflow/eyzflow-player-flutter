@@ -1059,6 +1059,17 @@ class _RemoteListener extends StatelessWidget {
           return onArrow(key) ? KeyEventResult.handled : KeyEventResult.ignored;
         }
 
+        // With the overlay hidden, OK only brings it back. Its controls leave
+        // OK alone meanwhile (focus rests on Play/Pause, so pressing it would
+        // pause the film on the press meant to show the controls); a skip or
+        // recap button over the video takes the key before it gets here.
+        if (!isVisible &&
+            (key == LogicalKeyboardKey.select ||
+                key == LogicalKeyboardKey.enter)) {
+          onActivity();
+          return KeyEventResult.handled;
+        }
+
         // Wake the overlay on any other key, then let focus traversal /
         // ActivateIntent handle it normally.
         onActivity();
@@ -1625,13 +1636,18 @@ class _ProgressSliderState extends State<_ProgressSlider> {
         .clamp(0, max == 0 ? 0 : max)
         .toDouble();
     final double value = (_dragValue ?? position).clamp(0, max == 0 ? 0 : max);
+    // As for the buttons: with the overlay hidden, OK only brings it back.
+    final bool overlayVisible = context.select(
+      (PlayerControlsBloc bloc) => bloc.state.visible,
+    );
     return Focus(
       focusNode: widget.focusNode,
       onKeyEvent: (FocusNode node, KeyEvent event) {
         if (event is KeyUpEvent) return KeyEventResult.ignored;
         final LogicalKeyboardKey key = event.logicalKey;
-        if (key != LogicalKeyboardKey.select &&
-            key != LogicalKeyboardKey.enter) {
+        if (!overlayVisible ||
+            (key != LogicalKeyboardKey.select &&
+                key != LogicalKeyboardKey.enter)) {
           return KeyEventResult.ignored;
         }
         // Holding OK toggles once, not on every repeat.
@@ -2023,15 +2039,22 @@ class _FocusIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // While the overlay is hidden OK is not this button's: it goes on to
+    // [_RemoteListener], which only brings the overlay back.
+    final bool overlayVisible = context.select(
+      (PlayerControlsBloc bloc) => bloc.state.visible,
+    );
     return FocusableActionDetector(
       focusNode: focusNode,
       onFocusChange: (focused) {
         if (focused) onFocused();
       },
-      shortcuts: const <ShortcutActivator, Intent>{
-        SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
-        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-      },
+      shortcuts: overlayVisible
+          ? const <ShortcutActivator, Intent>{
+              SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
+              SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+            }
+          : const <ShortcutActivator, Intent>{},
       actions: <Type, Action<Intent>>{
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) {

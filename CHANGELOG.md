@@ -1,3 +1,11 @@
+## Unreleased
+
+- TV remote (EYF-1042): with the controls hidden, OK (and Enter) only brings
+  them back, on Play/Pause; it no longer pauses the film on the same press.
+  A second OK pauses. A skip or recap button shown over the video still
+  takes OK, media Play/Pause keys still toggle at once, and
+  `features.controls: false` still plays and pauses on OK.
+
 ## 0.16.0
 
 - Backdrops start at the starting quality too (EYF-1003):
