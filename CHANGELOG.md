@@ -1,3 +1,11 @@
+## Unreleased
+
+- Android video shows on devices that stacked Flutter over it (EYF-1046):
+  the video surface is now a media overlay, above Flutter's own surface and
+  still below the window, so the controls keep drawing over it. On a Fire TV
+  Stick on Fire OS 6, backdrops and DRM films played with sound over a black
+  picture.
+
 ## 0.16.1
 
 - TV remote (EYF-1042): with the controls hidden, OK (and Enter) only brings
