@@ -1,4 +1,4 @@
-## Unreleased
+## 0.16.2
 
 - Android video shows on devices that stacked Flutter over it (EYF-1046):
   the video surface is now a media overlay, above Flutter's own surface and
