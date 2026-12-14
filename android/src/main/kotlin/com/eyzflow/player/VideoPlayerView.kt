@@ -49,14 +49,12 @@ class VideoPlayerView(
     companion object {
         private const val TAG = "VideoPlayerView"
 
-        // TEMP EYF-1046 spike: `adb shell setprop debug.eyz.mediaoverlay 1`
-        // lifts the video surface above sibling SurfaceViews (still below
-        // the window, so Flutter draws over it).
-        fun spikeMediaOverlay(): Boolean = runCatching {
-            Class.forName("android.os.SystemProperties")
-                .getMethod("get", String::class.java)
-                .invoke(null, "debug.eyz.mediaoverlay") == "1"
-        }.getOrDefault(false).also { android.util.Log.i("EYF1046", "mediaoverlay=$it") }
+        // Flutter's own render surface is a SurfaceView at the same depth as
+        // the video's, and their order is up to the device: some (a Fire TV
+        // Stick on Fire OS 6) put Flutter's on top, and the video stays black
+        // with sound. As a media overlay the video sits above that surface but
+        // still below the window, so Flutter's controls draw over it.
+        private fun SurfaceView.aboveFlutterSurface() = setZOrderMediaOverlay(true)
     }
 
     override val backendViewId: Long get() = viewId
@@ -171,7 +169,7 @@ class VideoPlayerView(
                 setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
             }
             val surfaceView = SurfaceView(context)
-            if (spikeMediaOverlay()) surfaceView.setZOrderMediaOverlay(true)
+            surfaceView.aboveFlutterSurface()
             contentFrame.addView(
                 surfaceView,
                 FrameLayout.LayoutParams(
@@ -330,7 +328,7 @@ class VideoPlayerView(
                 NpLog.d(TAG, "PlayerView configured")
             }
             videoContentView = playerView
-            if (spikeMediaOverlay()) (playerView.videoSurfaceView as? SurfaceView)?.setZOrderMediaOverlay(true)
+            (playerView.videoSurfaceView as? SurfaceView)?.aboveFlutterSurface()
         }
 
         screenAwake = PlaybackScreenAwake(session.controlPlayer) {
