@@ -48,6 +48,15 @@ class VideoPlayerView(
 
     companion object {
         private const val TAG = "VideoPlayerView"
+
+        // TEMP EYF-1046 spike: `adb shell setprop debug.eyz.mediaoverlay 1`
+        // lifts the video surface above sibling SurfaceViews (still below
+        // the window, so Flutter draws over it).
+        fun spikeMediaOverlay(): Boolean = runCatching {
+            Class.forName("android.os.SystemProperties")
+                .getMethod("get", String::class.java)
+                .invoke(null, "debug.eyz.mediaoverlay") == "1"
+        }.getOrDefault(false).also { android.util.Log.i("EYF1046", "mediaoverlay=$it") }
     }
 
     override val backendViewId: Long get() = viewId
@@ -162,6 +171,7 @@ class VideoPlayerView(
                 setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
             }
             val surfaceView = SurfaceView(context)
+            if (spikeMediaOverlay()) surfaceView.setZOrderMediaOverlay(true)
             contentFrame.addView(
                 surfaceView,
                 FrameLayout.LayoutParams(
@@ -320,6 +330,7 @@ class VideoPlayerView(
                 NpLog.d(TAG, "PlayerView configured")
             }
             videoContentView = playerView
+            if (spikeMediaOverlay()) (playerView.videoSurfaceView as? SurfaceView)?.setZOrderMediaOverlay(true)
         }
 
         screenAwake = PlaybackScreenAwake(session.controlPlayer) {
