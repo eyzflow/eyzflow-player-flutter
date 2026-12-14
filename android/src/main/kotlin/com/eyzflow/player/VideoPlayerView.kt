@@ -48,6 +48,13 @@ class VideoPlayerView(
 
     companion object {
         private const val TAG = "VideoPlayerView"
+
+        // Flutter's own render surface is a SurfaceView at the same depth as
+        // the video's, and their order is up to the device: some (a Fire TV
+        // Stick on Fire OS 6) put Flutter's on top, and the video stays black
+        // with sound. As a media overlay the video sits above that surface but
+        // still below the window, so Flutter's controls draw over it.
+        private fun SurfaceView.aboveFlutterSurface() = setZOrderMediaOverlay(true)
     }
 
     override val backendViewId: Long get() = viewId
@@ -162,6 +169,7 @@ class VideoPlayerView(
                 setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
             }
             val surfaceView = SurfaceView(context)
+            surfaceView.aboveFlutterSurface()
             contentFrame.addView(
                 surfaceView,
                 FrameLayout.LayoutParams(
@@ -320,6 +328,7 @@ class VideoPlayerView(
                 NpLog.d(TAG, "PlayerView configured")
             }
             videoContentView = playerView
+            (playerView.videoSurfaceView as? SurfaceView)?.aboveFlutterSurface()
         }
 
         screenAwake = PlaybackScreenAwake(session.controlPlayer) {
