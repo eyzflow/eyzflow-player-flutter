@@ -113,6 +113,7 @@ extension AndroidPlaybackController on NativeVideoPlayerController {
 
   Future<void> playIfAndroidIntentUnchanged(int revision) async {
     await _androidInvoke<void>('playIfIntentUnchanged', {'revision': revision});
+    await firetvNativeFullscreenTest();
   }
 
   Future<void> _setAndroidPipPolicy(bool automatic) async {

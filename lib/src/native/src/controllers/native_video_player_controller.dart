@@ -1724,6 +1724,20 @@ class NativeVideoPlayerController {
     }
 
     await _methodChannel?.play();
+    await firetvNativeFullscreenTest();
+  }
+
+  // TEMP Fire TV DRM test: move a DRM platform-view player into the native
+  // fullscreen dialog, outside Flutter's composition.
+  Future<void> firetvNativeFullscreenTest() async {
+    if (const bool.fromEnvironment('FIRETV_NATIVE_FS') &&
+        _lastLoadDrmConfig != null &&
+        !_primaryViewIsTexture &&
+        !_state.isFullScreen) {
+      debugPrint('[firetv-test] native fullscreen');
+      _updateState(_state.copyWith(isFullScreen: true));
+      await _methodChannel?.enterFullScreen();
+    }
   }
 
   /// Pauses video playback
