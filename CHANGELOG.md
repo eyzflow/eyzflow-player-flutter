@@ -1,4 +1,4 @@
-## Unreleased
+## 0.17.0
 
 - Highlight only (EYF-1106): `EYZFlowPlayer(playback:
   EYZFlowPlayback.highlight)` plays only the stream's highlight, the most
