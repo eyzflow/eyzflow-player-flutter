@@ -432,12 +432,13 @@ final class PlayerSkipButtonTypes {
   final bool? openingCredits;
   final bool? closingCredits;
 
-  /// Whether [type] gets a skip button.
+  /// Whether [type] gets a skip button. Never the highlight.
   bool allows(StreamSignalType type) => switch (type) {
     StreamSignalType.intro => intro ?? true,
     StreamSignalType.recap => recap ?? true,
     StreamSignalType.openingCredits => openingCredits ?? true,
     StreamSignalType.closingCredits => closingCredits ?? false,
+    StreamSignalType.highlight => false,
   };
 
   /// [patch]'s values over these.

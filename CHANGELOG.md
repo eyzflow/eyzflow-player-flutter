@@ -1,3 +1,25 @@
+## Unreleased
+
+- Highlight only (EYF-1106): `EYZFlowPlayer(playback:
+  EYZFlowPlayback.highlight)` plays only the stream's highlight, the most
+  catchy part marked in Stream → Signals, e.g. as a muted preview, as the web
+  player 0.21.0 does. It starts there, the seek bar covers only the
+  highlight, and at its end playback pauses (`onHighlightEnd`); Play starts
+  it again, and with `features.loop` it starts again by itself. It starts
+  muted (`highlightMuted`, default true); the viewer turns the sound on with
+  a speaker button on phones and tablets, or "Turn sound on" (OK) on TV.
+  No ads, skip buttons, recap, end screen, Up next, episode controls,
+  Chromecast or AirPlay, and no watch progress or watched seconds. On phones
+  and tablets the highlight has its own controls in place of the native
+  ones. A stream without a highlight plays like any other. Changing
+  `playback` reloads the stream. `VideoplayerFeatureView` takes it as
+  `PlayerOptions.highlight` (`PlayerHighlight`).
+- `StreamSignalType` now includes `highlight`. Apps with an exhaustive switch
+  over it need a case (`onSignal` never reports it).
+- `VideoplaybackSession.startAt` opens playback at a given position instead
+  of the source's resume position; `PlayerControls.thumbnailOffset` moves
+  the seek bar's thumbnails.
+
 ## 0.16.2
 
 - Android video shows on devices that stacked Flutter over it (EYF-1046):

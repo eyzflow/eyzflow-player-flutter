@@ -26,8 +26,10 @@ import '../recap/recap_controller.dart';
 import '../recap/recap_moments.dart';
 import '../recap/recap_rules.dart';
 import '../recap/recap_slideshow.dart';
+import '../signals/highlight.dart';
 import '../signals/stream_signals.dart';
 import 'ad_countdown_notice.dart';
+import 'highlight_playback.dart';
 import 'hls_renditions.dart';
 import 'playback_event.dart';
 import 'playback_event_emitter.dart';
@@ -250,11 +252,57 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   /// hidden.
   final FocusNode _recapOfferNode = FocusNode(debugLabel: 'recap.offer');
 
+  /// Only the highlight plays ([PlayerOptions.highlight]).
+  PlayerHighlight? get _highlight => widget.options.highlight;
+
+  /// The plugin's native controls: on phones and tablets, except while only
+  /// the highlight plays, which has its own ([HighlightControls]) so its
+  /// seek bar can cover only the highlight.
+  bool get _nativeControls => !widget.useSharedOverlay && _highlight == null;
+
+  /// Keeps playback in the highlight, for the session playing now.
+  HighlightGuard? _guard;
+
+  /// The film's controller as the highlight's controls see it.
+  HighlightPlaybackController? _highlightPlayback;
+
+  /// The highlight plays without sound.
+  final ValueNotifier<bool> _muted = ValueNotifier<bool>(false);
+
+  void _onMutedChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Turns the highlight's sound off or on.
+  void _setMuted(bool muted) {
+    _muted.value = muted;
+    unawaited(
+      _nativeController?.setVolume(muted ? 0 : 1) ?? Future<void>.value(),
+    );
+  }
+
+  /// The highlight's view of [playback], made once per controller.
+  HighlightPlaybackController? _highlightView(
+    VideoplaybackController playback,
+  ) {
+    final PlayerHighlight? highlight = _highlight;
+    if (highlight == null) return null;
+    final HighlightPlaybackController? current = _highlightPlayback;
+    if (current != null && identical(current.inner, playback)) return current;
+    return _highlightPlayback = HighlightPlaybackController(
+      playback,
+      tracks: _playbackTracks,
+      highlight: highlight.signal,
+      guard: _guard,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     _overlay.addListener(_onOverlayChanged);
     _signals.addListener(_feedRecap);
+    _muted.addListener(_onMutedChanged);
     unawaited(_start());
   }
 
@@ -283,6 +331,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   void _openEpisodes() {
     if (!mounted ||
         _episodesOpen ||
+        _highlight != null ||
         !(_episodes?.hasPanel ?? false) ||
         _recap.isOpen ||
         _overlay.active ||
@@ -295,7 +344,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     if (native != null && native.isFullScreen) {
       unawaited(native.exitFullScreen());
     }
-    if (!widget.useSharedOverlay) {
+    if (_nativeControls) {
       unawaited(native?.setShowNativeControls(false));
     }
     setState(() => _episodesOpen = true);
@@ -306,7 +355,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   void _closeEpisodes() {
     if (!mounted || !_episodesOpen) return;
     setState(() => _episodesOpen = false);
-    if (!widget.useSharedOverlay && !_recap.isOpen) {
+    if (_nativeControls && !_recap.isOpen) {
       unawaited(_nativeController?.setShowNativeControls(true));
     }
     _coverChrome();
@@ -338,7 +387,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   /// and tablets): away while the recap, the panel, the end screen or the
   /// app's overlay is up.
   void _syncEpisodeButtons() {
-    if (widget.useSharedOverlay) return;
+    if (!_nativeControls) return;
     final NativeVideoPlayerController? native = _nativeController;
     final EpisodesScopeData? episodes = _episodes;
     if (native == null) return;
@@ -433,6 +482,8 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
           _overlay.active ||
           (native?.isAirplayConnected ?? false) ||
           (native?.isPipEnabled ?? false) ||
+          // Only the highlight plays: a preview, no recap.
+          _highlight != null ||
           // The TV overlay switched off: nowhere to offer it.
           (widget.useSharedOverlay && !widget.options.controls),
       skipShowing:
@@ -471,7 +522,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
 
   /// The Recap icon in the native control bar (phones and tablets).
   void _syncRecapButton() {
-    if (widget.useSharedOverlay) return;
+    if (!_nativeControls) return;
     final NativeVideoPlayerController? native = _nativeController;
     if (native == null) return;
     final RecapOffer? offer = _recap.offer;
@@ -488,14 +539,14 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     if (native != null && native.isFullScreen) {
       unawaited(native.exitFullScreen());
     }
-    if (!widget.useSharedOverlay) {
+    if (_nativeControls) {
       unawaited(native?.setShowNativeControls(false));
     }
     _syncCastButton();
   }
 
   void _recapDidClose() {
-    if (!widget.useSharedOverlay) {
+    if (_nativeControls) {
       unawaited(_nativeController?.setShowNativeControls(true));
     }
     _syncCastButton();
@@ -650,7 +701,10 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   }
 
   Future<void> _start() async {
-    final WatchProgressRecorder? recorder = widget.watchProgressRecorder;
+    // A highlight is a preview: no watch progress.
+    final WatchProgressRecorder? recorder = widget.options.highlight == null
+        ? widget.watchProgressRecorder
+        : null;
     _sessionRecorder = recorder;
     _finishing = false;
     final PlaybackEventEmitter events = PlaybackEventEmitter(
@@ -679,9 +733,40 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
         }
       }),
     );
+    final PlayerHighlight? highlight = _highlight;
+    _highlightPlayback = null;
+    _muted.value = false;
+    final HighlightGuard? guard = _guard = highlight == null
+        ? null
+        : HighlightGuard(
+            highlight: highlight.signal,
+            seek: (Duration position) {
+              final VideoplaybackController? playback = _playback;
+              if (playback == null) return;
+              _signals.seeked(position);
+              unawaited(
+                playback is _SystemPlayerController
+                    ? playback.seekNotBefore(position)
+                    : playback.seekTo(position),
+              );
+            },
+            pause: () => unawaited(_playback?.pause() ?? Future<void>.value()),
+            play: () => unawaited(_playback?.play() ?? Future<void>.value()),
+            loop: widget.options.loop,
+            // The app's callback as it is now.
+            onEnd: () => widget.options.highlight?.onEnd?.call(),
+          );
     final AdBreakScheduler? ads = _setUpAds(events, markers);
     final VideoplaybackSession session = VideoplaybackSession(
       target: widget.target,
+      // Only the highlight: from its start, unless the start position is
+      // already inside it.
+      startAt: highlight == null
+          ? null
+          : highlightStartAt(
+              highlight.signal,
+              resumePositionFor(widget.target),
+            ),
       createController: _createAndCaptureController,
       onFinished: _finished,
       onFailure: _fail,
@@ -691,13 +776,22 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
               if (_recapHeld) return;
               recorder.report(position, duration: duration);
             },
-      onInitialized: (VideoplaybackValue value) =>
-          events.ready(position: value.position, duration: value.duration),
+      onInitialized: (VideoplaybackValue value) {
+        // Before the first play, so not a sound of it is heard.
+        if (highlight != null && highlight.muted) _setMuted(true);
+        events.ready(position: value.position, duration: value.duration);
+      },
       onValue: (VideoplaybackValue value) {
         // A recap moment plays: no events, ads, signals or end screen.
         if (_recapHeld) return;
         events.tick(value);
         final Duration? position = value.position;
+        guard?.value(
+          position: position,
+          playing: value.isPlaying,
+          paused: value.isPaused,
+          completed: value.isCompleted,
+        );
         if (ads != null && position != null && !value.isCompleted) {
           ads.contentPosition(position);
         }
@@ -735,7 +829,10 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     // Overlay mode needs a rebuild once the controller exists: unlike the
     // native-controls path, nothing else calls setState on the injected-
     // controller path, so the overlay would never be built.
-    if (widget.useSharedOverlay && mounted && identical(_session, session)) {
+    // So do the highlight's own controls.
+    if ((widget.useSharedOverlay || _highlight != null) &&
+        mounted &&
+        identical(_session, session)) {
       setState(() {});
     }
   }
@@ -776,7 +873,8 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   ) {
     _disposeAds();
     final PlayerAds? ads = widget.options.ads;
-    if (ads == null) return null;
+    // No ads while only the highlight plays (a preview).
+    if (ads == null || _highlight != null) return null;
     final SystemPlayerAdHooks hooks = SystemPlayerAdHooks(
       adTagUrl: ads.adTagUrl,
       pauseContent: () => unawaited(_pauseForAd()),
@@ -889,6 +987,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   /// shrink the video into a corner).
   bool get _castButtonShown =>
       widget._showsCast &&
+      _highlight == null &&
       !_recap.isOpen &&
       !_episodesOpen &&
       !(defaultTargetPlatform == TargetPlatform.iOS &&
@@ -985,16 +1084,19 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     final NativeVideoPlayerController nativeController =
         NativeVideoPlayerController(
           id: _nextSystemPlayerId++,
-          showNativeControls: !widget.useSharedOverlay,
-          androidFullscreenRoute: !isIOS && !widget.useSharedOverlay,
+          showNativeControls: _nativeControls,
+          androidFullscreenRoute: !isIOS && _nativeControls,
           androidCloseLabel: streamingL10n.closePlayer,
           androidCastLabel: streamingL10n.castTo,
           allowsPictureInPicture:
-              !isIOS && !widget.useSharedOverlay && options.pictureInPicture,
+              !isIOS && _nativeControls && options.pictureInPicture,
           canStartPictureInPictureAutomatically:
-              !isIOS && !widget.useSharedOverlay && options.pictureInPicture,
-          enableLooping: options.loop,
-          allowsExternalPlayback: options.airPlay,
+              !isIOS && _nativeControls && options.pictureInPicture,
+          // The highlight loops itself (see [HighlightGuard]): the native
+          // loop would play the whole film.
+          enableLooping: options.loop && _highlight == null,
+          // No AirPlay for a highlight: the TV would play the whole film.
+          allowsExternalPlayback: options.airPlay && _highlight == null,
           mediaInfo: NativeVideoPlayerMediaInfo(
             title: source.title,
             artworkUrl: source.poster?.toString(),
@@ -1061,6 +1163,9 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   }
 
   void _finished() {
+    // A highlight that runs to the film's end ends there: [HighlightGuard]
+    // pauses it, and the player stays.
+    if (_highlight != null) return;
     // Recorded before the bloc tears the session down, so the completion is
     // written even though the view is about to go away.
     _sessionRecorder?.finish();
@@ -1127,6 +1232,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     _overlay.removeListener(_onOverlayChanged);
     _overlay.dispose();
     _facts.dispose();
+    _muted.dispose();
     _disposeAds();
     _closeEvents();
     _retireNative();
@@ -1211,7 +1317,8 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     };
     // Over the video and the controls, never focusable: on TV it stays up
     // while the controls are hidden. Switched off without a reload.
-    final bool skipButtons = widget.options.skipButtons && !_overlay.active;
+    final bool skipButtons =
+        widget.options.skipButtons && !_overlay.active && _highlight == null;
     final Widget? countdown = _ads != null && widget.options.adCountdown
         ? AdCountdownNotice(
             seconds: _adCountdown,
@@ -1255,10 +1362,21 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
       // The Cast button is native (over AVKit's controls on iOS, on the
       // fullscreen route on Android). One Stack from the first frame, surface
       // at index 0, so the ads appearing never re-parent the platform view.
+      final VideoplaybackController? playback = _playback;
+      final HighlightPlaybackController? highlightPlayback = playback == null
+          ? null
+          : _highlightView(playback);
       return Stack(
         fit: StackFit.expand,
         children: <Widget>[
           layered,
+          if (highlightPlayback != null)
+            HighlightControls(
+              controller: highlightPlayback,
+              muted: _muted,
+              onSound: (bool on) => _setMuted(!on),
+              theme: widget.options.controlsTheme,
+            ),
           if (skipButtons && !inAdBreak)
             SkipSignalButton(
               signal: _signals,
@@ -1281,6 +1399,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     // controller kept addressing the first view id — every view-routed call
     // after that (subtitle tracks, track selection, dispose) failed NO_VIEW.
     final Widget? controls = _buildControls(context);
+    final bool highlight = _highlight != null;
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
@@ -1291,7 +1410,15 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
           Visibility(
             visible: !inAdBreak,
             maintainState: true,
-            child: ExcludeFocus(excluding: inAdBreak, child: controls),
+            child: ExcludeFocus(
+              excluding: inAdBreak,
+              child: HighlightVolumeKeys(
+                enabled: highlight,
+                muted: _muted,
+                onSoundOn: () => _setMuted(false),
+                child: controls,
+              ),
+            ),
           ),
         ?countdown,
         ?adLayer,
@@ -1356,8 +1483,10 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     final VideoplaybackTracks? tracks = _playbackTracks;
     if (playback == null || tracks == null) return null;
 
-    final PlayerControlsBloc bloc = _ensureControlsBloc(playback, tracks);
-    _bridgeTick(playback, bloc);
+    // While only the highlight plays, the controls see its seek bar.
+    final VideoplaybackController seen = _highlightView(playback) ?? playback;
+    final PlayerControlsBloc bloc = _ensureControlsBloc(seen, tracks);
+    _bridgeTick(seen, bloc);
     unawaited(_loadTracksOnce(tracks, bloc));
 
     final EYZFlowSource source = switch (widget.target) {
@@ -1371,6 +1500,7 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
       child: PlayerControls(
         title: title,
         thumbnailsUrl: source.thumbnailsUrl,
+        thumbnailOffset: _highlight?.signal.start ?? Duration.zero,
         // The same exit Tizen takes: the feature Bloc owns closing the
         // player, so both TV paths leave through one door.
         onBack: () => _closeFromControls(context),
@@ -1378,7 +1508,10 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
         showControls: widget.options.controls,
         signal: _signals,
         onSkipSignal: _skipSignal,
-        skipButton: widget.options.skipButtons && !_overlay.active,
+        skipButton:
+            widget.options.skipButtons &&
+            !_overlay.active &&
+            _highlight == null,
         skipButtonTypes: widget.options.skipButtonTypes,
         recap: _tvRecapEntry(),
         episodes: tvEpisodesEntry(_episodes, onOpen: _openEpisodes),
@@ -1390,6 +1523,13 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
   /// The Recap button in the TV controls' bottom row, and over the video
   /// while they are hidden.
   PlayerControlsRecap? _tvRecapEntry() {
+    // Only the highlight plays: no recap; "Turn sound on" while muted.
+    if (_highlight != null) {
+      return highlightSoundEntry(
+        muted: _muted.value,
+        onSoundOn: () => _setMuted(false),
+      );
+    }
     final RecapOffer? offer = _recap.offer;
     if (offer == null || _recap.isOpen) return null;
     final ({String label, String tooltip}) labels = _recap.labelsFor(offer);
@@ -1421,6 +1561,12 @@ class _SystemVideoPlayerState extends State<SystemVideoPlayer> {
     startsHidden: widget.options.autoHideControls,
     captions: widget.options.captions,
     onSeeked: (Duration from, Duration to) {
+      // On the highlight's seek bar: reported in the film's time.
+      final StreamSignal? highlight = _highlight?.signal;
+      if (highlight != null) {
+        from = highlightToStream(highlight, from);
+        to = highlightToStream(highlight, to);
+      }
       _events?.seeked(from, to);
       // A seek by the viewer ends a skip: back in the intro, the button
       // shows again.

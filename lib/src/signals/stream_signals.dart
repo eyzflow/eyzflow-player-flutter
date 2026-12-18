@@ -3,8 +3,8 @@ import 'package:http/http.dart' as http;
 
 import '../ads/ad_breaks.dart';
 
-/// The intro, recap and credits marked on a stream in the dashboard (Stream →
-/// Signals). The backend writes each one into every HLS media playlist as
+/// The intro, recap, credits and highlight marked on a stream in the dashboard
+/// (Stream → Signals). The backend writes each one into every HLS media playlist as
 ///
 /// ```text
 /// #EXT-X-DATERANGE:ID="eyz-intro",CLASS="com.eyzflow.signal",
@@ -23,7 +23,13 @@ enum StreamSignalType {
   intro('intro'),
   recap('recap'),
   openingCredits('opening_credits'),
-  closingCredits('closing_credits');
+  closingCredits('closing_credits'),
+
+  /// The stream's most catchy part, at most one per stream. Not a span the
+  /// viewer skips: it is never the signal playback is in ([signalAt]), gets
+  /// no skip button and is never reported by `onSignal`. `EYZFlowPlayer`'s
+  /// `playback: EYZFlowPlayback.highlight` plays only this part.
+  highlight('highlight');
 
   const StreamSignalType(this.wireName);
 
@@ -38,7 +44,8 @@ enum StreamSignalType {
   }
 }
 
-/// One signal: a span of the content the viewer can skip.
+/// One signal: a span of the content the viewer can skip, or the stream's
+/// highlight.
 @immutable
 final class StreamSignal {
   const StreamSignal({
@@ -260,18 +267,28 @@ Future<HlsMarkers> loadHlsMarkers(
   }
 }
 
-/// The signal covering [position]; with overlapping spans, the one that
-/// started last.
+/// The intro, recap or credits signal covering [position]; with overlapping
+/// spans, the one that started last. Never the highlight: it gets no skip
+/// button and does not hide one.
 StreamSignal? signalAt(Iterable<StreamSignal> signals, Duration? position) {
   if (position == null) return null;
   StreamSignal? found;
   for (final StreamSignal signal in signals) {
+    if (signal.type == StreamSignalType.highlight) continue;
     if (position < signal.start || position >= signal.end - signalEndSlack) {
       continue;
     }
     if (found == null || signal.start > found.start) found = signal;
   }
   return found;
+}
+
+/// The stream's highlight (its most catchy part), or null when it marks none.
+StreamSignal? highlightIn(Iterable<StreamSignal> signals) {
+  for (final StreamSignal signal in signals) {
+    if (signal.type == StreamSignalType.highlight) return signal;
+  }
+  return null;
 }
 
 /// The signal playback is in, from the player's position reports. Tells

@@ -242,6 +242,7 @@ final class VideoplaybackSession {
     this.startupTimeout = const Duration(seconds: 15),
     this.seeksToResumePosition = true,
     this.beforePlay,
+    this.startAt,
   });
 
   final VideoplayerTarget target;
@@ -275,6 +276,14 @@ final class VideoplaybackSession {
   /// ad plays here. Not part of [startupTimeout], which measures the
   /// content's own startup; whoever passes it bounds its own wait.
   final Future<void> Function()? beforePlay;
+
+  /// Where playback opens instead of [resumePositionFor] (a trailer's too),
+  /// e.g. the highlight's start. Null: the source's resume position.
+  final Duration? startAt;
+
+  /// Where playback opens: [startAt], else the source's resume position.
+  Duration? get startPosition => startAt ?? resumePositionFor(target);
+
   VideoplaybackController? _controller;
 
   /// Progress is withheld until playback has reached its resume position.
@@ -285,7 +294,7 @@ final class VideoplaybackSession {
   /// Tizen `startPosition` the player could not apply, cannot arm it either:
   /// a viewer then watching from 0 overwrites nothing until they pass their
   /// old spot. Once reached it stays armed, so a later rewind is recorded.
-  late Duration? _progressFloor = switch (resumePositionFor(target)) {
+  late Duration? _progressFloor = switch (startPosition) {
     final Duration resume when resume > _resumeLandingSlack =>
       resume - _resumeLandingSlack,
     _ => null,
@@ -390,7 +399,7 @@ final class VideoplaybackSession {
   /// its own end frame. Failures are logged and ignored — starting from the
   /// beginning is better than not starting.
   Future<void> _applyResumeSeek(VideoplaybackController controller) async {
-    final Duration? position = resumePositionFor(target);
+    final Duration? position = startPosition;
     if (position == null) return;
 
     final Duration? duration = controller.value.duration;

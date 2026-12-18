@@ -1,3 +1,7 @@
+import 'package:eyzflow_player/src/core/player_config.dart'
+    show PlayerSkipButtonTypes;
+import 'package:eyzflow_player/src/player/skip_signal_button.dart'
+    show skipSignalLabel;
 import 'package:eyzflow_player/src/signals/stream_signals.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -109,6 +113,120 @@ void main() {
         label: 'Main titles',
       ),
     ]);
+  });
+
+  group('highlight', () {
+    const String playlist = '''
+#EXTM3U
+#EXT-X-PROGRAM-DATE-TIME:1970-01-01T00:00:00.000Z
+#EXT-X-DATERANGE:ID="eyz-intro",CLASS="com.eyzflow.signal",START-DATE="1970-01-01T00:00:15.000Z",DURATION=15.000,X-EYZ-TYPE="intro"
+#EXT-X-DATERANGE:ID="eyz-highlight",CLASS="com.eyzflow.signal",START-DATE="1970-01-01T00:00:20.000Z",DURATION=75.000,X-EYZ-TYPE="highlight"
+#EXT-X-DATERANGE:ID="eyz-closing-credits",CLASS="com.eyzflow.signal",START-DATE="1970-01-01T00:02:00.000Z",DURATION=10.000,X-EYZ-TYPE="closing_credits"
+#EXTINF:6.000,
+seg-1.m4s
+#EXT-X-ENDLIST
+''';
+
+    test('parseHlsSignals reads it like the other signals', () {
+      final List<StreamSignal> signals = parseHlsSignals(playlist);
+      expect(signals.map((StreamSignal s) => s.type), <StreamSignalType>[
+        StreamSignalType.intro,
+        StreamSignalType.highlight,
+        StreamSignalType.closingCredits,
+      ]);
+      expect(
+        highlightIn(signals),
+        StreamSignal(
+          id: 'eyz-highlight',
+          type: StreamSignalType.highlight,
+          start: _s(20),
+          end: _s(95),
+        ),
+      );
+      expect(
+        StreamSignalType.fromWire('highlight'),
+        StreamSignalType.highlight,
+      );
+    });
+
+    test('parseDashSignals reads it, with or without a label', () {
+      const String mpd = '''
+<MPD><Period id="0">
+    <EventStream schemeIdUri="urn:eyzflow:signal" value="1" timescale="1000">
+      <Event presentationTime="15000" duration="15000" id="1" messageData="intro"/>
+      <Event presentationTime="20000" duration="75000" id="2" messageData="highlight:The chase"/>
+    </EventStream>
+</Period></MPD>
+''';
+      final List<StreamSignal> signals = parseDashSignals(mpd);
+      expect(signals, hasLength(2));
+      expect(
+        highlightIn(signals),
+        StreamSignal(
+          id: 'highlight-2',
+          type: StreamSignalType.highlight,
+          start: _s(20),
+          end: _s(95),
+          label: 'The chase',
+        ),
+      );
+      const String bare = '''
+<EventStream schemeIdUri="urn:eyzflow:signal" timescale="1">
+  <Event presentationTime="20" duration="75" id="9" messageData="highlight"/>
+</EventStream>
+''';
+      expect(highlightIn(parseDashSignals(bare))?.label, isNull);
+      expect(highlightIn(parseDashSignals(bare))?.end, _s(95));
+    });
+
+    test('is none without a highlight', () {
+      expect(highlightIn(parseHlsSignals(_mediaPlaylist)), isNull);
+      expect(highlightIn(const <StreamSignal>[]), isNull);
+    });
+
+    test('is never the signal playback is in, and does not hide one', () {
+      final List<StreamSignal> signals = parseHlsSignals(playlist);
+      // Only the highlight covers 40 s.
+      expect(signalAt(signals, _s(40)), isNull);
+      // The intro (15–30 s) started before the highlight (20–95 s) and still
+      // counts while both cover 25 s.
+      expect(signalAt(signals, _s(25))?.id, 'eyz-intro');
+      expect(signalAt(signals, _s(121))?.id, 'eyz-closing-credits');
+    });
+
+    test('SignalTracker never reports it; the others as before', () {
+      final List<String> log = <String>[];
+      final SignalTracker tracker = SignalTracker(
+        onStarted: (StreamSignal s) => log.add('start ${s.id}'),
+        onEnded: (StreamSignal s) => log.add('end ${s.id}'),
+      )..signals = parseHlsSignals(playlist);
+      tracker
+        ..position(_s(16))
+        ..position(_s(25))
+        ..position(_s(40))
+        ..position(_s(94))
+        ..position(_s(121));
+      expect(log, <String>[
+        'start eyz-intro',
+        'end eyz-intro',
+        'start eyz-closing-credits',
+      ]);
+      tracker.dispose();
+    });
+
+    test('gets no skip button and no label', () {
+      expect(
+        const PlayerSkipButtonTypes(
+          intro: true,
+          recap: true,
+          openingCredits: true,
+          closingCredits: true,
+        ).allows(StreamSignalType.highlight),
+        isFalse,
+      );
+      expect(skipSignalLabel(StreamSignalType.highlight), isEmpty);
+      expect(skipSignalLabel(StreamSignalType.intro), 'Skip intro');
+    });
   });
 
   group('loadHlsMarkers', () {

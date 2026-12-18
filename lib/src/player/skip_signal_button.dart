@@ -10,6 +10,7 @@ import 'player_options.dart';
 
 /// The button's text in [language] (en, de, fr, nl; English otherwise), by
 /// default the player's language: the one the host set, else the device's.
+/// Empty for the highlight, which is never skipped.
 String skipSignalLabel(StreamSignalType type, {String? language}) {
   final EYZFlowStreamingLocalizations l10n =
       lookupEYZFlowStreamingLocalizations(
@@ -20,6 +21,7 @@ String skipSignalLabel(StreamSignalType type, {String? language}) {
     StreamSignalType.recap => l10n.skipRecap,
     StreamSignalType.openingCredits => l10n.skipOpeningCredits,
     StreamSignalType.closingCredits => l10n.skipClosingCredits,
+    StreamSignalType.highlight => '',
   };
 }
 
