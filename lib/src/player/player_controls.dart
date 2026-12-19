@@ -14,6 +14,7 @@ import '../l10n/language_names.dart';
 
 import '../bloc/player_controls_bloc.dart';
 import '../core/thumbnails.dart';
+import 'highlight_playback.dart' show highlightThumbnails;
 import 'thumbnail_images.dart';
 import 'player_policy.dart';
 import '../l10n/streaming_l10n.dart';
@@ -178,7 +179,9 @@ final class _ControlNodes {
 
 /// The recap offered in the TV controls: a Recap button in the bottom row,
 /// beside audio and subtitles, and (with [button]) one over the video while
-/// the controls are hidden, shaped like the skip button.
+/// the controls are hidden, shaped like the skip button. While only the
+/// highlight plays muted, the same place offers "Turn sound on"
+/// ([highlightSoundEntry]), as there is no recap then.
 @immutable
 final class PlayerControlsRecap {
   const PlayerControlsRecap({
@@ -187,6 +190,7 @@ final class PlayerControlsRecap {
     required this.onOpen,
     this.button = false,
     this.prominent = false,
+    this.icon = Icons.history_rounded,
   });
 
   /// The button over the video's text.
@@ -198,16 +202,20 @@ final class PlayerControlsRecap {
   final bool button;
   final bool prominent;
 
+  /// The bottom row button's icon.
+  final IconData icon;
+
   @override
   bool operator ==(Object other) =>
       other is PlayerControlsRecap &&
       other.label == label &&
       other.tooltip == tooltip &&
       other.button == button &&
-      other.prominent == prominent;
+      other.prominent == prominent &&
+      other.icon == icon;
 
   @override
-  int get hashCode => Object.hash(label, tooltip, button, prominent);
+  int get hashCode => Object.hash(label, tooltip, button, prominent, icon);
 }
 
 /// The episode controls in the TV bottom row (EYF-557): Next episode, which
@@ -293,6 +301,7 @@ class PlayerControls extends StatefulWidget {
     this.onBack,
     this.thumbnailsUrl,
     this.thumbnailLoader,
+    this.thumbnailOffset = Duration.zero,
     this.theme = const PlayerControlsTheme(),
     this.showControls = true,
     this.signal,
@@ -325,6 +334,11 @@ class PlayerControls extends StatefulWidget {
 
   /// Loads [thumbnailsUrl]; [ThumbnailLoader.shared] when null. A test seam.
   final ThumbnailLoader? thumbnailLoader;
+
+  /// Where the seek bar's zero is in the stream: the highlight's start while
+  /// only the highlight plays, so the previewed frames are the stream's at
+  /// that position. Read when the thumbnails load.
+  final Duration thumbnailOffset;
 
   /// Colours and radius, from a player config's theme.
   final PlayerControlsTheme theme;
@@ -459,8 +473,12 @@ class _PlayerControlsState extends State<PlayerControls> {
     if (url == null) return;
     final ThumbnailLoader loader =
         widget.thumbnailLoader ?? ThumbnailLoader.shared;
-    final ThumbnailTrack? track = await loader.load(url);
-    if (!mounted || track == null) return;
+    final ThumbnailTrack? loaded = await loader.load(url);
+    if (!mounted || loaded == null) return;
+    final Duration offset = widget.thumbnailOffset;
+    final ThumbnailTrack track = offset == Duration.zero
+        ? loaded
+        : highlightThumbnails(loaded, offset);
     final ThumbnailImages images = ThumbnailImages(track, loader: loader);
     setState(() => _thumbnails = images);
     // In the background: the bar shows the track's frames as they arrive.
@@ -1430,7 +1448,7 @@ class _BottomBar extends StatelessWidget {
                       _FocusIconButton(
                         key: const Key('player_controls_recap'),
                         focusNode: nodes.recap,
-                        icon: Icons.history_rounded,
+                        icon: recap.icon,
                         semanticLabel: recap.tooltip,
                         onPressed: recap.onOpen,
                         onFocused: () => _focusMoved(bloc),

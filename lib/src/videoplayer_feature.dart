@@ -311,10 +311,14 @@ class _VideoplayerFeatureContent extends StatelessWidget {
           target: state.target,
           isTv: isTv,
         );
+        // While only the highlight plays, phones and tablets show its own
+        // controls instead of the native ones: the Close button is this one.
         final bool overlayOwnsClose =
             route is TizenAvplayRoute ||
             route is NativeTvPlayerRoute ||
-            (os == 'android' && route is NativePlayerRoute);
+            (os == 'android' &&
+                route is NativePlayerRoute &&
+                options.highlight == null);
 
         return Scaffold(
           backgroundColor: Colors.black,

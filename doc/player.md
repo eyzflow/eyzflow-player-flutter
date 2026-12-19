@@ -328,6 +328,69 @@ Covered in `test/stream_signals_test.dart`,
 `test/tizen_avplay_player_signals_test.dart` (signals through the
 `loadSignals` seam). Not tried on a device yet.
 
+## Highlight only
+
+A `highlight` signal (`X-EYZ-TYPE="highlight"` on an `eyz-highlight`
+DATERANGE, `messageData="highlight"` or `highlight:Label` in DASH), at most
+one per stream, marks the stream's most catchy part. It parses like the other
+signals (`StreamSignalType.highlight`), but `signalAt` skips it: it is never
+the signal playback is in, so the `SignalTracker`, the skip button and the
+signal events never see it, and it does not hide an intro it overlaps.
+`highlightIn` finds it.
+
+`EYZFlowPlayer(playback: EYZFlowPlayback.highlight)` reads the master
+playlist with `loadHlsMarkers` alongside the config, before the coordinator
+starts, so everything that is decided before playback can follow it. Only a
+highlight that is found turns the mode on (`PlayerOptions.highlight`, a
+`PlayerHighlight`); otherwise the stream plays in full:
+
+- the coordinator gets no `offerId` (no royalty reports), there is no
+  `WatchProgressRecorder`, the plan's ads are dropped, Chromecast is torn
+  down, recaps and episodes are not loaded, and the end screen and the app's
+  `overlayBuilder` are left out;
+- `VideoplaybackSession.startAt` opens at `highlightStartAt` (the highlight's
+  start unless the resume position is inside it), on every route and for
+  trailers too; Tizen hands it to PlusPlayer as `startPosition`;
+- each player mutes once initialized, before the first play
+  (`highlight.muted`), and leaves out its ads, skip buttons and recap.
+
+The playback rules are pure Dart in `lib/src/signals/highlight.dart`:
+`highlightStep` (play, `toStart` more than 0.5 s before the start, `end`
+within 0.25 s of the end or past it), `highlightPosition` /
+`highlightLength` / `highlightToStream` for the seek bar, and
+`HighlightGuard`, fed every position report. It seeks back to the start from
+before it, and at the end pauses and calls `onEnd` once, or with `loop`
+seeks to the start and plays. Native seeks are neither exact nor instant
+(ExoPlayer lands on an earlier keyframe, Tizen reports the old position for
+a while), so after its own move to the start, and while playback opens,
+positions outside the highlight count only once one inside came, or after
+40 reports. After the pause at the end, reports that still say playing are
+the player catching up; playing after a paused report (a headset, the lock
+screen) starts the highlight over. A completed film is its end too, and
+`_finished` keeps the player open.
+
+The controls see the highlight through `HighlightPlaybackController`, a
+`VideoplaybackController` over the film's: positions and the duration on the
+highlight's seek bar, seeks mapped back, and play at the end or outside the
+highlight starting it over. On TV the `PlayerControlsBloc` runs on it (Tizen
+maps its plugin ticks with `highlightPosition`), `onSeeked` is mapped back to
+film time for the events, and `PlayerControls.thumbnailOffset` moves the
+thumbnail track (`highlightThumbnails`). While muted, "Turn sound on"
+(`highlightSoundEntry`) takes the recap's place, which is free then: the
+pill over the video that holds focus while the overlay is hidden, so OK
+turns the sound on, and a button in the bottom row (`PlayerControlsRecap`
+now takes an `icon`). `HighlightVolumeKeys` also turns the sound on from the
+remote's volume up or mute key, where the TV hands the key to the app (the
+key still reaches the TV). AVPlay takes a volume only once playing, so Tizen
+mutes again at the first playing report. On phones and tablets the
+native controls are off (`showNativeControls: false`, no fullscreen route,
+picture-in-picture or AirPlay) and `HighlightControls` draws play / pause,
+the highlight's seek bar and the speaker button; `VideoplayerFeatureView`
+then shows its own Close button on Android too.
+
+Covered in `test/stream_signals_test.dart`, `test/highlight_test.dart` and
+`test/highlight_player_test.dart`. Not tried on a device yet.
+
 ## End screen and overlays
 
 `EYZFlowPlayer.endScreen` (`EYZFlowEndScreen`) is a Netflix-style end screen

@@ -430,6 +430,63 @@ artwork until it plays. The view stays transparent until then and fades in.
 
 Tests can pass a fake `EYZFlowBackdropVideo` through the `video` parameter.
 
+## Highlight only
+
+The highlight is a stream's most catchy part, marked in the dashboard
+(Stream → Signals) and carried in the stream's manifest like the intro and
+credits. `playback: EYZFlowPlayback.highlight` plays only that part, e.g. as a
+preview:
+
+```dart
+EYZFlowPlayer(
+  streamId: streamId,
+  title: title,
+  sourceType: EYZFlowTrailer(streamId), // or EYZFlowFilm(catalogueId)
+  playerKey: 'pk_…',
+  playback: EYZFlowPlayback.highlight,
+  onHighlightEnd: () => showFullFilmButton(),
+)
+```
+
+- The player reads the stream's manifest before playback starts. With a
+  highlight there, it starts at the highlight's start (or at
+  `progressSeconds` when that is already inside it), and the seek bar covers
+  only the highlight: 0:00 to its length.
+- At the highlight's end playback pauses and `onHighlightEnd` fires; Play
+  starts the highlight again. With the config's `features.loop` it starts
+  again by itself (also on Tizen, whose player cannot loop a whole film).
+  Playback that ends up before the highlight (a seek from outside the
+  player's controls) goes back to its start.
+- It starts muted; `highlightMuted: false` starts it with sound. On phones and
+  tablets the viewer turns the sound on with the speaker button, which stays
+  up while muted. On TV a "Turn sound on" pill sits where the Recap button
+  would (OK turns the sound on while the controls are hidden; a button in the
+  controls' bottom row does the same), and the remote's volume up or mute key
+  turns it on too, on TVs that pass those keys to the app.
+- No ads, skip buttons, recap, end screen, Up next, episode controls,
+  Chromecast or AirPlay, and no watch progress or watched seconds
+  (royalties) are saved. Beats still go to analytics.
+- `onPlaybackEvent`, `onSignal` and the other callbacks report positions in
+  the film, not on the highlight's seek bar. The highlight itself is never
+  a signal: `onSignal` never gets it and it has no skip button. An intro
+  inside the highlight is still reported, without a button.
+- **Phones and tablets** show the highlight's own controls instead of the
+  native ones (Media3, AVKit): play / pause, the seek bar over the highlight
+  and the sound button, with the player's Close button. No subtitles menu,
+  picture-in-picture or AirPlay there. **TV** (Android TV and Tizen) keeps
+  its controls overlay, whose seek bar, skips and thumbnails cover the
+  highlight.
+- A stream without a highlight, or whose manifest cannot be read, plays like
+  any other: with sound, ads, skip buttons and saved progress. So does a film
+  the end screen or the episode controls picked.
+- Changing `playback` on a mounted player reloads the stream from its start
+  position. `highlightMuted` is read when the stream loads; `onHighlightEnd`
+  is the widget's current one.
+
+`VideoplayerFeatureView` takes the same through
+`PlayerOptions.highlight` (`PlayerHighlight(signal, muted:, onEnd:)`), for
+hosts that read the manifest themselves.
+
 ## End screen
 
 Pass the films; the player shows them Netflix-style at the closing credits

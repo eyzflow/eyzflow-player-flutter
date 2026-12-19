@@ -16,6 +16,7 @@ import '../episodes/episodes_scope.dart';
 import '../recap/recap_controller.dart';
 import '../recap/recap_rules.dart';
 import '../recap/recap_slideshow.dart';
+import '../signals/highlight.dart';
 import '../signals/stream_signals.dart';
 
 import 'package:video_player_avplay/video_player.dart';
@@ -32,6 +33,7 @@ import '../bloc/player_controls_bloc.dart';
 import '../bloc/videoplayer_feature_bloc.dart';
 import 'ad_countdown_notice.dart';
 import 'avplay_ad_player.dart';
+import 'highlight_playback.dart';
 import 'hls_renditions.dart';
 import 'tv_ad_layer.dart';
 import 'tv_canvas.dart';
@@ -295,6 +297,37 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
   /// The Episodes panel is open.
   bool _episodesOpen = false;
 
+  /// Only the highlight plays ([PlayerOptions.highlight]).
+  PlayerHighlight? get _highlight => widget.options.highlight;
+
+  /// Keeps playback in the highlight, for the session playing now.
+  HighlightGuard? _guard;
+
+  /// The film's controller as the overlay sees it while only the highlight
+  /// plays.
+  HighlightPlaybackController? _highlightPlayback;
+
+  /// The highlight plays without sound.
+  final ValueNotifier<bool> _muted = ValueNotifier<bool>(false);
+
+  void _onMutedChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Turns the highlight's sound off or on. AVPlay takes a volume only once
+  /// playing or paused (as the backdrop found), so a mute asked before that
+  /// is asked again at the first playing report.
+  void _setMuted(bool muted) {
+    _muted.value = muted;
+    final VideoPlayerController? controller = _controller?.controller;
+    if (controller == null) return;
+    unawaited(
+      controller.setVolume(muted ? 0 : 1).catchError((Object error) {
+        logPlayback('highlight volume failed', error: error);
+      }),
+    );
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -307,6 +340,7 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
   /// recap, the end screen or an ad.
   void _openEpisodes() {
     if (!mounted ||
+        _highlight != null ||
         !(_episodes?.hasPanel ?? false) ||
         _recap.isOpen ||
         _overlay.active ||
@@ -332,6 +366,8 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
       finished: facts.atEnd,
       blocked:
           !_ready ||
+          // Only the highlight plays: a preview, no recap.
+          _highlight != null ||
           (_ads?.inBreak ?? false) ||
           _overlay.active ||
           !widget.options.controls,
@@ -369,6 +405,13 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
   /// The Recap button in the controls' bottom row, and over the video while
   /// they are hidden.
   PlayerControlsRecap? _recapEntry() {
+    // Only the highlight plays: no recap; "Turn sound on" while muted.
+    if (_highlight != null) {
+      return highlightSoundEntry(
+        muted: _muted.value,
+        onSoundOn: () => _setMuted(false),
+      );
+    }
     final RecapOffer? offer = _recap.offer;
     if (offer == null || _recap.isOpen) return null;
     final ({String label, String tooltip}) labels = _recap.labelsFor(offer);
@@ -389,6 +432,7 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
     super.initState();
     _overlay.addListener(_onOverlayChanged);
     _signals.addListener(_feedRecap);
+    _muted.addListener(_onMutedChanged);
     unawaited(_start());
   }
 
@@ -437,7 +481,10 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
   }
 
   Future<void> _start() async {
-    final WatchProgressRecorder? recorder = widget.watchProgressRecorder;
+    // A highlight is a preview: no watch progress.
+    final WatchProgressRecorder? recorder = widget.options.highlight == null
+        ? widget.watchProgressRecorder
+        : null;
     final TizenDeviceDiagnostics? diagnostics =
         widget.diagnostics ?? getTizenDeviceDiagnosticsOrNull();
     if (diagnostics != null) unawaited(diagnostics.logDeviceOnce());
@@ -466,9 +513,35 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
         }
       }),
     );
+    final PlayerHighlight? highlight = _highlight;
+    _highlightPlayback = null;
+    _muted.value = false;
+    var mutedWhilePlaying = false;
+    final HighlightGuard? guard = _guard = highlight == null
+        ? null
+        : HighlightGuard(
+            highlight: highlight.signal,
+            seek: (Duration position) {
+              _signals.seeked(position);
+              unawaited(_playback?.seekTo(position) ?? Future<void>.value());
+            },
+            pause: () => unawaited(_playback?.pause() ?? Future<void>.value()),
+            play: () => unawaited(_playback?.play() ?? Future<void>.value()),
+            // PlusPlayer cannot loop, but the highlight loops by seeking.
+            loop: widget.options.loop,
+            onEnd: () => widget.options.highlight?.onEnd?.call(),
+          );
     final AdBreakScheduler? ads = _setUpAds(events, markers);
     final VideoplaybackSession session = VideoplaybackSession(
       target: widget.target,
+      // Only the highlight: from its start, unless the start position is
+      // already inside it.
+      startAt: highlight == null
+          ? null
+          : highlightStartAt(
+              highlight.signal,
+              resumePositionFor(widget.target),
+            ),
       createController: _createAndCaptureController,
       onFinished: _finished,
       onFailure: _fail,
@@ -476,11 +549,24 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
           ? null
           : (Duration position, Duration duration) =>
                 recorder.report(position, duration: duration),
-      onInitialized: (VideoplaybackValue value) =>
-          events.ready(position: value.position, duration: value.duration),
+      onInitialized: (VideoplaybackValue value) {
+        // Before the first play, so not a sound of it is heard.
+        if (highlight != null && highlight.muted) _setMuted(true);
+        events.ready(position: value.position, duration: value.duration);
+      },
       onValue: (VideoplaybackValue value) {
         events.tick(value);
         final Duration? position = value.position;
+        if (!mutedWhilePlaying && value.isPlaying && _muted.value) {
+          mutedWhilePlaying = true;
+          _setMuted(true);
+        }
+        guard?.value(
+          position: position,
+          playing: value.isPlaying,
+          paused: value.isPaused,
+          completed: value.isCompleted,
+        );
         if (ads != null && position != null && !value.isCompleted) {
           ads.contentPosition(position);
         }
@@ -543,7 +629,8 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
   ) {
     _disposeAds();
     final PlayerAds? ads = widget.options.ads;
-    if (ads == null) return null;
+    // No ads while only the highlight plays (a preview).
+    if (ads == null || _highlight != null) return null;
     final http.Client client = _adClient;
     final AdPing ping = httpAdPing(client);
     final VastAdDriver driver = _adDriver = VastAdDriver(
@@ -704,7 +791,9 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
     // and the licence come up at the resume point. Seeking the paused player
     // after initialize instead failed the hardware decoder mid-seek
     // (OpenMAX "not data output") on resumed films.
-    final Duration? resumeAt = resumePositionFor(target);
+    // The highlight's start, while only the highlight plays.
+    final Duration? resumeAt =
+        _session?.startPosition ?? resumePositionFor(target);
     if (resumeAt != null) logPlayback('opening at $resumeAt');
     final _AvplayController controller = _AvplayController(
       VideoPlayerController.network(
@@ -722,6 +811,9 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
   }
 
   void _finished() {
+    // A highlight that runs to the film's end ends there: [HighlightGuard]
+    // pauses it, and the player stays.
+    if (_highlight != null) return;
     // Recorded before the bloc tears the session down, so the completion is
     // written even though the view is about to go away.
     widget.watchProgressRecorder?.finish();
@@ -769,6 +861,7 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
     _overlay.removeListener(_onOverlayChanged);
     _overlay.dispose();
     _facts.dispose();
+    _muted.dispose();
     _closeEvents();
     unawaited(_session?.dispose() ?? Future<void>.value());
     unawaited(_controlsBloc?.close() ?? Future<void>.value());
@@ -829,7 +922,20 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
       return const Center(child: PlayerLoadingIndicator(isTv: true));
     }
 
-    final PlayerControlsBloc bloc = _ensureControlsBloc(playback, tracks);
+    // While only the highlight plays, the overlay sees its seek bar.
+    final PlayerHighlight? highlight = _highlight;
+    final VideoplaybackController seen = highlight == null
+        ? playback
+        : (_highlightPlayback != null &&
+                  identical(_highlightPlayback!.inner, playback)
+              ? _highlightPlayback!
+              : _highlightPlayback = HighlightPlaybackController(
+                  playback,
+                  tracks: tracks,
+                  highlight: highlight.signal,
+                  guard: _guard,
+                ));
+    final PlayerControlsBloc bloc = _ensureControlsBloc(seen, tracks);
     _loadTracksOnce(tracks, bloc);
 
     final EYZFlowSource source = switch (widget.target) {
@@ -870,20 +976,29 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
             maintainState: true,
             child: ExcludeFocus(
               excluding: inAdBreak,
-              child: PlayerControls(
-                title: title,
-                thumbnailsUrl: source.thumbnailsUrl,
-                onBack: () => _closeFromControls(context),
-                theme: widget.options.controlsTheme,
-                showControls: widget.options.controls,
-                signal: _signals,
-                onSkipSignal: _skipSignal,
-                skipButton: widget.options.skipButtons && !_overlay.active,
-                skipButtonTypes: widget.options.skipButtonTypes,
-                captionsBuilder: _buildCaptions,
-                recap: _recapEntry(),
-                episodes: tvEpisodesEntry(_episodes, onOpen: _openEpisodes),
-                suspended: _recap.isOpen || _episodesOpen,
+              child: HighlightVolumeKeys(
+                enabled: highlight != null,
+                muted: _muted,
+                onSoundOn: () => _setMuted(false),
+                child: PlayerControls(
+                  title: title,
+                  thumbnailsUrl: source.thumbnailsUrl,
+                  thumbnailOffset: highlight?.signal.start ?? Duration.zero,
+                  onBack: () => _closeFromControls(context),
+                  theme: widget.options.controlsTheme,
+                  showControls: widget.options.controls,
+                  signal: _signals,
+                  onSkipSignal: _skipSignal,
+                  skipButton:
+                      widget.options.skipButtons &&
+                      !_overlay.active &&
+                      highlight == null,
+                  skipButtonTypes: widget.options.skipButtonTypes,
+                  captionsBuilder: _buildCaptions,
+                  recap: _recapEntry(),
+                  episodes: tvEpisodesEntry(_episodes, onOpen: _openEpisodes),
+                  suspended: _recap.isOpen || _episodesOpen,
+                ),
               ),
             ),
           ),
@@ -976,6 +1091,12 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
       startsHidden: widget.options.autoHideControls,
       captions: widget.options.captions,
       onSeeked: (Duration from, Duration to) {
+        // On the highlight's seek bar: reported in the film's time.
+        final StreamSignal? highlight = _highlight?.signal;
+        if (highlight != null) {
+          from = highlightToStream(highlight, from);
+          to = highlightToStream(highlight, to);
+        }
         _events?.seeked(from, to);
         // A seek by the viewer ends a skip: back in the intro, the button
         // shows again.
@@ -1028,10 +1149,16 @@ class _TizenAvplayPlayerState extends State<TizenAvplayPlayer> {
       if (bloc.isClosed) return;
       final VideoPlayerValue value = controller.value;
       if (!value.isInitialized) return;
+      // While only the highlight plays, on its seek bar.
+      final StreamSignal? highlight = _highlight?.signal;
       bloc.add(
         PlayerControlsValueTicked(
-          position: value.position,
-          duration: value.duration.end,
+          position: highlight == null
+              ? value.position
+              : highlightPosition(highlight, value.position),
+          duration: highlight == null
+              ? value.duration.end
+              : highlightLength(highlight),
           isPlaying: value.isPlaying,
         ),
       );

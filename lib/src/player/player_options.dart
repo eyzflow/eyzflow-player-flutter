@@ -3,6 +3,7 @@ import 'package:meta/meta.dart';
 
 import '../ads/ad_scheduler.dart';
 import '../core/player_config.dart';
+import '../signals/stream_signals.dart';
 
 export '../ads/ad_scheduler.dart' show PlayerAds;
 
@@ -95,6 +96,7 @@ final class PlayerOptions {
     this.preferredSubtitleLanguage,
     this.startBitrate,
     this.keepStartQuality = false,
+    this.highlight,
   });
 
   /// [PlayerConfig.features] and [PlayerConfig.theme] as the app players
@@ -194,6 +196,32 @@ final class PlayerOptions {
   /// `EYZFlowPlayer.keepStartQuality`. Off by default.
   final bool keepStartQuality;
 
+  /// Play only this highlight of the stream (`EYZFlowPlayer.playback`), once
+  /// the stream turned out to have one. Null plays the whole stream. Read
+  /// when the stream loads.
+  final PlayerHighlight? highlight;
+
+  /// These options with [highlight] in place of the current one.
+  PlayerOptions withHighlight(PlayerHighlight? highlight) => PlayerOptions(
+    controlsTheme: controlsTheme,
+    controls: controls,
+    autoHideControls: autoHideControls,
+    captions: captions,
+    loop: loop,
+    pictureInPicture: pictureInPicture,
+    airPlay: airPlay,
+    ads: ads,
+    adCountdown: adCountdown,
+    adCountdownSeconds: adCountdownSeconds,
+    skipButtons: skipButtons,
+    skipButtonTypes: skipButtonTypes,
+    preferredAudioLanguage: preferredAudioLanguage,
+    preferredSubtitleLanguage: preferredSubtitleLanguage,
+    startBitrate: startBitrate,
+    keepStartQuality: keepStartQuality,
+    highlight: highlight,
+  );
+
   /// These options with the app's audio and subtitle languages.
   PlayerOptions withPreferredLanguages({String? audio, String? subtitles}) =>
       PlayerOptions(
@@ -213,6 +241,7 @@ final class PlayerOptions {
         preferredSubtitleLanguage: subtitles,
         startBitrate: startBitrate,
         keepStartQuality: keepStartQuality,
+        highlight: highlight,
       );
 
   /// These options with [ads] in place of the config's, e.g. once the
@@ -234,6 +263,7 @@ final class PlayerOptions {
     preferredSubtitleLanguage: preferredSubtitleLanguage,
     startBitrate: startBitrate,
     keepStartQuality: keepStartQuality,
+    highlight: highlight,
   );
 
   /// These options with [controlsTheme] in place of the current one, e.g.
@@ -256,6 +286,7 @@ final class PlayerOptions {
         preferredSubtitleLanguage: preferredSubtitleLanguage,
         startBitrate: startBitrate,
         keepStartQuality: keepStartQuality,
+        highlight: highlight,
       );
 
   /// These options with the countdown's switch and length changed; the same
@@ -278,6 +309,7 @@ final class PlayerOptions {
         preferredSubtitleLanguage: preferredSubtitleLanguage,
         startBitrate: startBitrate,
         keepStartQuality: keepStartQuality,
+        highlight: highlight,
       );
 
   /// These options with [startBitrate] in place of the config's, e.g. the
@@ -300,6 +332,7 @@ final class PlayerOptions {
         preferredSubtitleLanguage: preferredSubtitleLanguage,
         startBitrate: startBitrate,
         keepStartQuality: keepStartQuality ?? this.keepStartQuality,
+        highlight: highlight,
       );
 
   @override
@@ -319,7 +352,8 @@ final class PlayerOptions {
       other.skipButtonTypes == skipButtonTypes &&
       other.preferredAudioLanguage == preferredAudioLanguage &&
       other.preferredSubtitleLanguage == preferredSubtitleLanguage &&
-      other.startBitrate == startBitrate;
+      other.startBitrate == startBitrate &&
+      other.highlight == highlight;
 
   @override
   int get hashCode => Object.hash(
@@ -338,7 +372,37 @@ final class PlayerOptions {
     preferredAudioLanguage,
     preferredSubtitleLanguage,
     startBitrate,
+    highlight,
   );
+}
+
+/// Only the highlight of the stream plays (`EYZFlowPlayer.playback` set to
+/// `EYZFlowPlayback.highlight` on a stream that has one): it starts there,
+/// the seek bar covers only the highlight, and at its end playback pauses
+/// ([onEnd]) or, with [PlayerOptions.loop], starts it again. No ads, skip
+/// buttons, recap, end screen or casting.
+@immutable
+final class PlayerHighlight {
+  const PlayerHighlight(this.signal, {this.muted = true, this.onEnd});
+
+  /// The stream's highlight signal.
+  final StreamSignal signal;
+
+  /// Start muted; the viewer can turn the sound on.
+  final bool muted;
+
+  /// The highlight played to its end and paused there (not when looping).
+  final VoidCallback? onEnd;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlayerHighlight &&
+      other.signal == signal &&
+      other.muted == muted &&
+      other.onEnd == onEnd;
+
+  @override
+  int get hashCode => Object.hash(signal, muted, onEnd);
 }
 
 /// A CSS colour as the dashboard stores it: `#rgb`, `#rgba`, `#rrggbb`,

@@ -14,6 +14,7 @@ export 'src/player/playback_target.dart';
 export 'src/player/player_log.dart'
     show EYZFlowPlayerErrorCallback, onEYZFlowPlayerError;
 export 'src/player/player_options.dart';
+export 'src/signals/highlight.dart' show EYZFlowPlayback;
 export 'src/player/subtitle_preference_store.dart'
     hide resetSubtitlePreferenceStore;
 export 'src/player/tizen_device_diagnostics.dart'

@@ -38,6 +38,8 @@ import '../l10n/player_language.dart';
 import '../l10n/language_names.dart';
 import '../l10n/streaming_l10n.dart';
 import '../player/player_options.dart';
+import '../signals/highlight.dart';
+import '../signals/stream_signals.dart';
 import 'device_context.dart';
 import 'error_view.dart';
 import 'playback_coordinator.dart';
@@ -128,6 +130,9 @@ class EYZFlowPlayer extends StatefulWidget {
     this.episodes,
     this.showEpisodes = true,
     this.onEpisodeChange,
+    this.playback = EYZFlowPlayback.full,
+    this.highlightMuted = true,
+    this.onHighlightEnd,
   });
 
   /// The stream's id (not the catalogue id).
@@ -372,6 +377,31 @@ class EYZFlowPlayer extends StatefulWidget {
   /// here; when you then pass another [streamId], yours wins.
   final ValueChanged<EYZFlowEpisodeChange>? onEpisodeChange;
 
+  /// [EYZFlowPlayback.highlight] plays only the stream's highlight, its most
+  /// catchy part (marked in Stream → Signals), e.g. as a muted preview: from
+  /// its start (or [progressSeconds] when that is inside it) to its end, with
+  /// the seek bar covering only the highlight. At its end playback pauses
+  /// ([onHighlightEnd]); Play starts the highlight again, and with the
+  /// config's `features.loop` it starts again by itself. It starts muted
+  /// ([highlightMuted]); the viewer can turn the sound on. No ads, skip
+  /// buttons, recap, end screen, Up next, episode controls, Chromecast or
+  /// AirPlay, and no watch progress or watched seconds (royalties) are
+  /// saved. Callbacks and playback events report positions in the film, not
+  /// on the highlight's seek bar. The highlight is read from the stream's
+  /// manifest before playback starts; a stream without one (or whose
+  /// manifest cannot be read) plays like any other. Changing it reloads the
+  /// stream. Default [EYZFlowPlayback.full].
+  final EYZFlowPlayback playback;
+
+  /// With [EYZFlowPlayback.highlight]: start the highlight muted. Default
+  /// true; the viewer can always turn the sound on. Read when the stream
+  /// loads.
+  final bool highlightMuted;
+
+  /// With [EYZFlowPlayback.highlight]: the highlight played to its end and
+  /// paused there (not when looping). Once each time it gets there.
+  final VoidCallback? onHighlightEnd;
+
   @override
   State<EYZFlowPlayer> createState() => _EYZFlowPlayerState();
 }
@@ -533,6 +563,7 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
     final EYZFlowSourceType? type = w.sourceType;
     final String? storefrontId = _storefrontId;
     if (!w.showEpisodes ||
+        _highlight != null ||
         w.episodes != null ||
         type is! EYZFlowFilm ||
         storefrontId == null ||
@@ -561,7 +592,7 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
   /// The series' episodes in viewing order: the app's, else the ones found.
   List<EYZFlowEpisode> get _seriesEpisodes {
     final w = widget;
-    if (!w.showEpisodes || w.sourceType is! EYZFlowFilm) {
+    if (!w.showEpisodes || _highlight != null || w.sourceType is! EYZFlowFilm) {
       return const <EYZFlowEpisode>[];
     }
     final List<EYZFlowEpisode>? own = w.episodes;
@@ -698,6 +729,25 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
   /// The config [EYZFlowPlayer.configId] loaded, if any.
   PlayerConfig? _remoteConfig;
 
+  /// The stream's highlight, while only the highlight plays
+  /// ([EYZFlowPlayer.playback]); null plays the whole stream.
+  StreamSignal? _highlight;
+
+  void _onHighlightEnd() => widget.onHighlightEnd?.call();
+
+  /// The highlight of [streamId]'s manifest, or null when it has none or the
+  /// manifest cannot be read.
+  Future<StreamSignal?> _findHighlight(
+    http.Client client,
+    String streamId,
+  ) async {
+    final HlsMarkers markers = await loadHlsMarkers(
+      client,
+      EYZFlowSource(id: streamId, title: '').hlsStreamUrl,
+    );
+    return highlightIn(markers.signals);
+  }
+
   /// The receiver films cast to: the widget's, else the config's.
   String? get _castReceiverAppId =>
       widget.castReceiverAppId ?? _config.castReceiverAppId;
@@ -740,7 +790,9 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
         w.storefrontId != old.storefrontId ||
         w.offerId != old.offerId ||
         w.configId != old.configId ||
-        w.sourceType != old.sourceType) {
+        w.sourceType != old.sourceType ||
+        // From the start position, as the web player does.
+        w.playback != old.playback) {
       _stop();
       unawaited(_start());
     } else if (w.config?.features?.adCountdown !=
@@ -869,9 +921,18 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
     final Future<String?> appIdLookup = (w.playerKey == null)
         ? Future<String?>.value()
         : (w.appId != null ? Future.value(w.appId) : readAppId());
+    // Only the highlight of the app's own stream: a picked film or episode
+    // plays in full. Read before playback starts, so ads, watch progress,
+    // royalties and the start position can follow it.
+    final Future<StreamSignal?> highlightLookup =
+        w.playback == EYZFlowPlayback.highlight && _own
+        ? _findHighlight(client, _streamId)
+        : Future<StreamSignal?>.value();
     final PlayerConfig? remote = await remoteConfig;
     final String? appId = await appIdLookup;
+    final StreamSignal? highlight = await highlightLookup;
     if (!mounted || run != _startRun) return;
+    _highlight = highlight;
     _remoteConfig = remote;
     final PlayerConfig config = mergePlayerConfig(
       remote ?? PlayerConfig.defaults,
@@ -894,12 +955,22 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
         keepStartQuality: w.keepStartQuality,
       );
     }
+    if (highlight != null) {
+      _options = _options.withHighlight(
+        PlayerHighlight(
+          highlight,
+          muted: w.highlightMuted,
+          onEnd: _onHighlightEnd,
+        ),
+      );
+    }
     // Playback does not wait any longer, but the config's look still
     // matters: ask again and dress the controls in it when it comes.
     if (remote == null && hasConfigId) {
       unawaited(_applyLateTheme(run, client, configId));
     }
-    _setUpCast(w.enableCast && config.features.chromecast);
+    // The TV would play the whole film: no casting a highlight.
+    _setUpCast(w.enableCast && config.features.chromecast && highlight == null);
     unawaited(_loadRecaps(client));
     final String? storefrontId = w.storefrontId ?? config.drm?.storefrontId;
     _storefrontId = storefrontId;
@@ -920,8 +991,9 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
             : null,
         analytics: w.analytics,
         // A film the end screen picked is another offer: it reports nothing.
-        // A picked episode reports to its own.
-        offerId: !_isProtected || _picked != null
+        // A picked episode reports to its own. A highlight is a preview: no
+        // watched seconds.
+        offerId: !_isProtected || _picked != null || highlight != null
             ? null
             : _episodePick != null
             ? _episodePick!.episode.offerId
@@ -966,7 +1038,7 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
       _seasonRecap = null;
     });
     final w = widget;
-    if (!w.recap || !_config.features.recap) return;
+    if (!w.recap || !_config.features.recap || _highlight != null) return;
     final bool own = _own;
     final List<String> languages = recapLanguages(<String?>[
       // The viewer's subtitle language in the player, the app's subtitle
@@ -1076,13 +1148,16 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
           planAds: planAds,
           targeting: adTargeting,
         );
+        // No ads while only the highlight plays (a preview).
         _options = _options.withAds(
-          adTag == null ? null : PlayerAds(adTagUrl: adTag),
+          adTag == null || _highlight != null
+              ? null
+              : PlayerAds(adTagUrl: adTag),
         );
       }
       _source = source;
       if (firstReady) unawaited(_cast?.scan());
-      _recorder = store != null && _isProtected
+      _recorder = store != null && _isProtected && _highlight == null
           ? WatchProgressRecorder(
               store: store,
               target: VideoplayerSourceTarget(source),
@@ -1407,11 +1482,15 @@ class _EYZFlowPlayerState extends State<EYZFlowPlayer> {
           );
         }
         final EpisodesScopeData episodes = _episodesScope();
-        final EYZFlowEndScreen? endScreen = _endScreen(episodes.neighbours);
+        // Only the highlight plays: no end screen, no app overlay.
+        final bool highlight = _highlight != null;
+        final EYZFlowEndScreen? endScreen = highlight
+            ? null
+            : _endScreen(episodes.neighbours);
         return PlayerOverlayScope(
           settings: EndScreenSettings.resolve(_config, endScreen),
           endScreen: endScreen,
-          overlayBuilder: widget.overlayBuilder,
+          overlayBuilder: highlight ? null : widget.overlayBuilder,
           onPick: _pick,
           child: CastTrackScope(
             attach: _attachPhoneTracks,
